@@ -1,6 +1,10 @@
 import { useState } from 'react';
-import type { DatosEmpresa } from '../../types';
+import type { DatosEmpresa, DisenoProforma, EstiloProforma, FuenteProforma } from '../../types';
 import { Modal } from '../common/Modal';
+import { todayIso } from '../../lib/monthUtils';
+import { nombreDiseno, proformaDeEjemplo } from '../../lib/proformaDiseno';
+import { ProformaPreview } from './ProformaPreview';
+import { SelectorDiseno } from './SelectorDiseno';
 
 const inputClase =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500';
@@ -94,10 +98,16 @@ export function CampoImagen({
 
 export function DatosEmpresaForm({
   initial,
+  estiloInicial,
+  otras,
   onSubmit,
   onClose,
 }: {
   initial: DatosEmpresa;
+  /** Diseño de proforma con que arranca el selector (el guardado, o el que se usaría hoy). */
+  estiloInicial: EstiloProforma;
+  /** Las demás empresas y su diseño, para avisar si dos quedan iguales. */
+  otras: { nombre: string; estilo: EstiloProforma }[];
   onSubmit: (input: DatosEmpresa) => void;
   onClose: () => void;
 }) {
@@ -116,10 +126,16 @@ export function DatosEmpresaForm({
   const [dni, setDni] = useState(initial.dni);
   const [domicilio, setDomicilio] = useState(initial.domicilio);
   const [huella, setHuella] = useState(initial.huella);
+  const [diseno, setDiseno] = useState<DisenoProforma>(estiloInicial.diseno);
+  const [fuente, setFuente] = useState<FuenteProforma>(estiloInicial.fuente);
+  const [colorAcento, setColorAcento] = useState(estiloInicial.colorAcento);
+  const [viendoEjemplo, setViendoEjemplo] = useState(false);
+  // Las secciones y los textos del predeterminado se eligen desde una proforma ("Usar este diseño como predeterminado").
+  const estilo: EstiloProforma = { ...estiloInicial, diseno, fuente, colorAcento };
+  const mismoDiseno = otras.filter((o) => o.estilo.diseno === diseno).map((o) => o.nombre || 'otra empresa');
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    onSubmit({
+  function armarEmpresa(): DatosEmpresa {
+    return {
       id: initial.id,
       nombre: nombre.trim(),
       ruc: ruc.trim(),
@@ -136,12 +152,18 @@ export function DatosEmpresaForm({
       dni: dni.trim(),
       domicilio: domicilio.trim(),
       huella,
-    });
+      estiloProforma: estilo,
+    };
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    onSubmit(armarEmpresa());
     onClose();
   }
 
   return (
-    <Modal title={initial.id ? `Editar ${initial.nombre || "empresa"}` : "Nueva empresa"} onClose={onClose}>
+    <Modal title={initial.id ? `Editar ${initial.nombre || "empresa"}` : "Nueva empresa"} onClose={onClose} maxWidth="max-w-2xl">
       <form onSubmit={handleSubmit} className="space-y-4">
         <p className="text-xs text-slate-400">
           Aparecen como remitente en el encabezado de cada proforma y en la sección de forma de pago.
@@ -258,6 +280,39 @@ export function DatosEmpresaForm({
           maxAlto={380}
         />
 
+        <div className="border-t border-slate-100 pt-4">
+          <div className="flex items-start justify-between gap-3 mb-2">
+            <div>
+              <p className="text-sm font-medium text-slate-700">Diseño de sus proformas</p>
+              <p className="text-xs text-slate-400">
+                Cada proforma nueva de esta empresa sale con este diseño. Igual puedes cambiarlo en una proforma puntual.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViendoEjemplo(true)}
+              className="shrink-0 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50"
+            >
+              Ver ejemplo
+            </button>
+          </div>
+          <SelectorDiseno
+            diseno={diseno}
+            onDiseno={setDiseno}
+            fuente={fuente}
+            onFuente={setFuente}
+            colorAcento={colorAcento}
+            onColorAcento={setColorAcento}
+            muestra={`${nombre || 'Tu empresa'} · Proforma N.° 001 · S/ 5,500.00`}
+          />
+          {mismoDiseno.length > 0 && (
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mt-3">
+              {mismoDiseno.join(', ')} también usa el diseño {nombreDiseno(diseno)}. Elige otro si quieres que las
+              proformas de cada empresa se distingan a simple vista.
+            </p>
+          )}
+        </div>
+
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
@@ -274,6 +329,15 @@ export function DatosEmpresaForm({
           </button>
         </div>
       </form>
+
+      {viendoEjemplo && (
+        <ProformaPreview
+          proforma={proformaDeEjemplo(estilo, initial.id, todayIso())}
+          datosEmpresa={armarEmpresa()}
+          textoCerrar="Volver"
+          onClose={() => setViendoEjemplo(false)}
+        />
+      )}
     </Modal>
   );
 }

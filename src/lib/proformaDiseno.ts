@@ -1,4 +1,4 @@
-import type { DisenoProforma, FuenteProforma, OpcionesProforma, Proforma } from '../types';
+import type { DatosEmpresa, DisenoProforma, EstiloProforma, FuenteProforma, OpcionesProforma, Proforma } from '../types';
 
 export const OPCIONES_PROFORMA_DEFAULT: OpcionesProforma = {
   logo: true,
@@ -17,14 +17,17 @@ export const COLOR_ACENTO_DEFAULT = '#2563eb';
 export const INTRODUCCION_DEFAULT =
   '<p>De nuestra consideración:</p><p>Por medio de la presente le hacemos llegar nuestra propuesta económica, de acuerdo con lo solicitado.</p>';
 
-/** Lo que una proforma nueva hereda de la anterior: su aspecto y los textos de plantilla. */
-export type PlantillaProforma = Pick<Proforma, 'empresaId' | 'diseno' | 'fuente' | 'colorAcento' | 'opciones' | 'introduccion' | 'nota'>;
-
 export const DISENOS_PROFORMA: { valor: DisenoProforma; etiqueta: string; descripcion: string }[] = [
   { valor: 'clasico', etiqueta: 'Clásico', descripcion: 'Formato SUNAT, blanco y negro' },
   { valor: 'moderno', etiqueta: 'Moderno', descripcion: 'Color, tarjetas y total destacado' },
   { valor: 'minimalista', etiqueta: 'Minimalista', descripcion: 'Mucho aire, líneas finas' },
+  { valor: 'mecanografiado', etiqueta: 'Mecanografiado', descripcion: 'Letra de máquina y TOTAL en recuadro' },
+  { valor: 'lateral', etiqueta: 'Lateral', descripcion: 'Barra de color con tus datos' },
 ];
+
+export function nombreDiseno(diseno: DisenoProforma): string {
+  return DISENOS_PROFORMA.find((d) => d.valor === diseno)?.etiqueta ?? diseno;
+}
 
 export const FUENTES_PROFORMA: { valor: FuenteProforma; etiqueta: string; css: string }[] = [
   { valor: 'inter', etiqueta: 'Inter', css: "'Inter', system-ui, sans-serif" },
@@ -91,4 +94,86 @@ export function sumarDiasHabiles(iso: string, dias: number): string {
 export function partesDescripcion(descripcion: string): { titulo: string; detalle: string } {
   const [titulo, ...resto] = descripcion.split('\n');
   return { titulo: titulo.trim(), detalle: resto.join('\n').trim() };
+}
+
+export const ESTILO_PROFORMA_DEFAULT: EstiloProforma = {
+  diseno: 'moderno',
+  fuente: 'inter',
+  colorAcento: COLOR_ACENTO_DEFAULT,
+  opciones: OPCIONES_PROFORMA_DEFAULT,
+  introduccion: INTRODUCCION_DEFAULT,
+  nota: '',
+};
+
+/** Solo el aspecto de una proforma (o de un estilo guardado), con las secciones completas por si faltan claves nuevas. */
+export function estiloDeProforma(p: EstiloProforma): EstiloProforma {
+  return {
+    diseno: p.diseno,
+    fuente: p.fuente,
+    colorAcento: p.colorAcento,
+    opciones: { ...OPCIONES_PROFORMA_DEFAULT, ...p.opciones },
+    introduccion: p.introduccion,
+    nota: p.nota,
+  };
+}
+
+function ultimaProformaDe(empresaId: string, proformas: Proforma[]): Proforma | undefined {
+  for (let i = proformas.length - 1; i >= 0; i--) if (proformas[i].empresaId === empresaId) return proformas[i];
+  return undefined;
+}
+
+/**
+ * Con qué aspecto arranca una proforma nueva de una empresa:
+ * 1. el que guardaste como predeterminado de esa empresa;
+ * 2. si no hay, el de su última proforma;
+ * 3. si la empresa todavía no tiene proformas, un diseño y un color que no use ninguna otra
+ *    de tus empresas (así cada remitente sale distinto), con los textos de tu última proforma.
+ */
+export function estiloPredeterminado(empresaId: string, empresas: DatosEmpresa[], proformas: Proforma[]): EstiloProforma {
+  const empresa = empresas.find((e) => e.id === empresaId);
+  if (empresa?.estiloProforma) return estiloDeProforma(empresa.estiloProforma);
+  const propia = ultimaProformaDe(empresaId, proformas);
+  if (propia) return estiloDeProforma(propia);
+
+  const usados = empresas
+    .filter((e) => e.id !== empresaId)
+    .map((e) => e.estiloProforma ?? ultimaProformaDe(e.id, proformas))
+    .filter((e): e is EstiloProforma => !!e);
+  const diseno = (DISENOS_PROFORMA.find((d) => !usados.some((u) => u.diseno === d.valor)) ?? DISENOS_PROFORMA[0]).valor;
+  const colorAcento = (COLORES_ACENTO.find((c) => !usados.some((u) => u.colorAcento === c.valor)) ?? COLORES_ACENTO[0]).valor;
+  const ultima = proformas[proformas.length - 1];
+  const base = ultima ? estiloDeProforma(ultima) : ESTILO_PROFORMA_DEFAULT;
+  return { ...base, diseno, colorAcento };
+}
+
+/** Proforma de muestra para ver cómo queda un diseño antes de usarlo. */
+export function proformaDeEjemplo(estilo: EstiloProforma, empresaId: string, fecha: string): Proforma {
+  return {
+    ...estilo,
+    id: 'ejemplo',
+    numero: '001-' + fecha.slice(0, 4),
+    fecha,
+    validezDias: 15,
+    tipo: 'productos',
+    clienteNombre: 'Municipalidad Distrital de Ejemplo',
+    clienteRuc: '20123456789',
+    clienteContacto: 'Juan Pérez',
+    clienteCargo: 'Jefe de Logística',
+    empresaId,
+    items: [
+      {
+        id: 'e1',
+        descripcion: 'Mantenimiento de equipos de cómputo\nLimpieza interna, cambio de pasta térmica y actualización de software.',
+        cantidad: 10,
+        precioUnitario: 85,
+      },
+      {
+        id: 'e2',
+        descripcion: 'Instalación de red cableada\nCableado categoría 6 y configuración del router.',
+        cantidad: 1,
+        precioUnitario: 1200,
+      },
+      { id: 'e3', descripcion: 'Soporte técnico mensual', cantidad: 1, precioUnitario: 450 },
+    ],
+  };
 }

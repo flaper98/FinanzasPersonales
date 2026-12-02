@@ -114,6 +114,7 @@ export const DATOS_EMPRESA_VACIOS: DatosEmpresa = {
   dni: '',
   domicilio: '',
   huella: '',
+  estiloProforma: null,
 };
 
 /**

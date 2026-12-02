@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type {
   DatosEmpresa,
   DisenoProforma,
+  EstiloProforma,
   FuenteProforma,
   ItemProforma,
   NewProformaInput,
@@ -15,18 +16,9 @@ import { totalItemProforma, totalProforma } from '../../lib/calculations';
 import { newId } from '../../lib/id';
 import { todayIso } from '../../lib/monthUtils';
 import { htmlVacio, sanitizarHtml } from '../../lib/html';
-import {
-  COLOR_ACENTO_DEFAULT,
-  COLORES_ACENTO,
-  DISENOS_PROFORMA,
-  FUENTES_PROFORMA,
-  INTRODUCCION_DEFAULT,
-  OPCIONES_PROFORMA_DEFAULT,
-  OPCIONES_PROFORMA_ETIQUETAS,
-  fuenteCss,
-  type PlantillaProforma,
-} from '../../lib/proformaDiseno';
+import { OPCIONES_PROFORMA_ETIQUETAS, estiloDeProforma, fuenteCss, nombreDiseno } from '../../lib/proformaDiseno';
 import { ProformaPreview } from './ProformaPreview';
+import { SelectorDiseno } from './SelectorDiseno';
 import { DATOS_EMPRESA_VACIOS } from '../../context/FinanceContext';
 
 const inputClase =
@@ -34,52 +26,6 @@ const inputClase =
 
 function formatMonto(n: number): string {
   return n.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 2 });
-}
-
-/** Boceto en miniatura de cada diseño, para elegirlo a simple vista. */
-function MiniaturaDiseno({ diseno, color }: { diseno: DisenoProforma; color: string }) {
-  if (diseno === 'moderno') {
-    return (
-      <div className="h-16 rounded bg-white border border-slate-200 p-1.5 flex flex-col gap-1">
-        <div className="h-1 rounded-full" style={{ backgroundColor: color }} />
-        <div className="flex justify-between items-start">
-          <div className="h-1.5 w-9 rounded bg-slate-700" />
-          <div className="h-2 w-8 rounded-sm" style={{ backgroundColor: color }} />
-        </div>
-        <div className="flex gap-1">
-          <div className="h-2.5 grow rounded-sm opacity-20" style={{ backgroundColor: color }} />
-          <div className="h-2.5 w-5 rounded-sm border border-slate-300" />
-        </div>
-        <div className="h-1.5 rounded-sm" style={{ backgroundColor: color }} />
-        <div className="ml-auto h-2 w-7 rounded-sm" style={{ backgroundColor: color }} />
-      </div>
-    );
-  }
-  if (diseno === 'minimalista') {
-    return (
-      <div className="h-16 rounded bg-white border border-slate-200 p-1.5 flex flex-col gap-1">
-        <div className="flex justify-between items-end pb-1 border-b border-slate-200">
-          <div className="h-1.5 w-8 rounded bg-slate-500" />
-          <div className="h-2 w-9 rounded-sm opacity-60" style={{ backgroundColor: color }} />
-        </div>
-        <div className="mt-1 border-b border-slate-800" />
-        <div className="border-b border-slate-200 h-1.5" />
-        <div className="border-b border-slate-200 h-1.5" />
-        <div className="ml-auto w-8 border-t-2" style={{ borderColor: color }} />
-      </div>
-    );
-  }
-  return (
-    <div className="h-16 rounded bg-white border border-slate-200 p-1.5 flex flex-col gap-1">
-      <div className="flex justify-between">
-        <div className="h-1.5 w-8 bg-black" />
-        <div className="h-2.5 w-6 border border-black bg-neutral-200" />
-      </div>
-      <div className="grow border border-black">
-        <div className="h-1.5 bg-black" />
-      </div>
-    </div>
-  );
 }
 
 /** Bloque con un check en el título que decide si el texto va en la proforma; si no va, se oculta el editor. */
@@ -126,7 +72,9 @@ function itemVacio(): ItemProforma {
 export function ProformaForm({
   initial,
   numeroSugerido,
-  plantilla,
+  empresaInicial,
+  estiloDe,
+  onGuardarEstilo,
   empresas,
   onSubmit,
   onClose,
@@ -134,8 +82,12 @@ export function ProformaForm({
 }: {
   initial?: Proforma;
   numeroSugerido: string;
-  /** Aspecto, textos y empresa con que arranca una proforma nueva (los de la última creada). */
-  plantilla?: PlantillaProforma;
+  /** Empresa con que arranca una proforma nueva (la de la última creada). */
+  empresaInicial?: string;
+  /** Diseño, secciones y textos predeterminados de cada empresa: se aplican al elegirla. */
+  estiloDe: (empresaId: string) => EstiloProforma;
+  /** Guarda el aspecto actual como predeterminado de la empresa (check al pie del diseño). */
+  onGuardarEstilo?: (empresaId: string, estilo: EstiloProforma) => void;
   /** Empresas registradas, para elegir la emisora. */
   empresas: DatosEmpresa[];
   onSubmit: (input: NewProformaInput) => void;
@@ -144,7 +96,7 @@ export function ProformaForm({
   titulo?: string;
 }) {
   const [empresaId, setEmpresaId] = useState(() => {
-    const preferida = initial?.empresaId ?? plantilla?.empresaId;
+    const preferida = initial?.empresaId ?? empresaInicial;
     return empresas.some((e) => e.id === preferida) ? preferida! : (empresas[0]?.id ?? '');
   });
   const empresa = empresas.find((e) => e.id === empresaId) ?? empresas[0] ?? DATOS_EMPRESA_VACIOS;
@@ -167,14 +119,43 @@ export function ProformaForm({
   const [clienteContacto, setClienteContacto] = useState(initial?.clienteContacto ?? '');
   const [clienteCargo, setClienteCargo] = useState(initial?.clienteCargo ?? '');
   const [items, setItems] = useState<ItemProforma[]>(initial?.items?.length ? initial.items : [itemVacio()]);
-  const base = initial ?? plantilla;
-  const [introduccion, setIntroduccion] = useState(base?.introduccion ?? INTRODUCCION_DEFAULT);
-  const [nota, setNota] = useState(base?.nota ?? '');
-  const [diseno, setDiseno] = useState<DisenoProforma>(base?.diseno ?? 'moderno');
-  const [fuente, setFuente] = useState<FuenteProforma>(base?.fuente ?? 'inter');
-  const [colorAcento, setColorAcento] = useState(base?.colorAcento ?? COLOR_ACENTO_DEFAULT);
-  const [opciones, setOpciones] = useState<OpcionesProforma>(base?.opciones ?? OPCIONES_PROFORMA_DEFAULT);
+  // Una proforma nueva arranca con el diseño predeterminado de su empresa; una editada o duplicada, con el suyo.
+  const [base] = useState<EstiloProforma>(() => (initial ? estiloDeProforma(initial) : estiloDe(empresaId)));
+  const [introduccion, setIntroduccion] = useState(base.introduccion);
+  const [nota, setNota] = useState(base.nota);
+  const [diseno, setDiseno] = useState<DisenoProforma>(base.diseno);
+  const [fuente, setFuente] = useState<FuenteProforma>(base.fuente);
+  const [colorAcento, setColorAcento] = useState(base.colorAcento);
+  const [opciones, setOpciones] = useState<OpcionesProforma>(base.opciones);
   const [previsualizando, setPrevisualizando] = useState(false);
+  // Los textos que ya escribiste (o los de la proforma que editas) no se pisan al cambiar de empresa.
+  const [textosPropios, setTextosPropios] = useState(!!initial);
+  // Los editores de texto no son controlados: cambiar esta clave los vuelve a montar con el texto nuevo.
+  const [versionTextos, setVersionTextos] = useState(0);
+  const [guardarComoPredeterminado, setGuardarComoPredeterminado] = useState(false);
+  const predeterminado = empresa.estiloProforma;
+  const esElPredeterminado =
+    !!predeterminado &&
+    predeterminado.diseno === diseno &&
+    predeterminado.fuente === fuente &&
+    (diseno === 'clasico' || predeterminado.colorAcento === colorAcento);
+
+  /** Al cambiar la empresa emisora, la proforma toma el diseño (y, si no los tocaste, los textos) de esa empresa. */
+  function cambiarEmpresa(id: string) {
+    setEmpresaId(id);
+    const estilo = estiloDe(id);
+    setDiseno(estilo.diseno);
+    setFuente(estilo.fuente);
+    setColorAcento(estilo.colorAcento);
+    if (textosPropios) {
+      setOpciones((prev) => ({ ...estilo.opciones, introduccion: prev.introduccion, notas: prev.notas }));
+    } else {
+      setOpciones(estilo.opciones);
+      setIntroduccion(estilo.introduccion);
+      setNota(estilo.nota);
+      setVersionTextos((v) => v + 1);
+    }
+  }
 
   function actualizarItem(id: string, cambios: Partial<ItemProforma>) {
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...cambios } : it)));
@@ -213,7 +194,9 @@ export function ProformaForm({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSubmit(armarInput());
+    const input = armarInput();
+    onSubmit(input);
+    if (guardarComoPredeterminado && empresaId) onGuardarEstilo?.(empresaId, estiloDeProforma(input));
     onClose();
   }
 
@@ -223,7 +206,7 @@ export function ProformaForm({
         {empresas.length > 1 && (
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Empresa emisora</label>
-            <select value={empresaId} onChange={(e) => setEmpresaId(e.target.value)} className={inputClase}>
+            <select value={empresaId} onChange={(e) => cambiarEmpresa(e.target.value)} className={inputClase}>
               {empresas.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.nombre}
@@ -338,8 +321,12 @@ export function ProformaForm({
           onActivo={(v) => setOpciones((prev) => ({ ...prev, introduccion: v }))}
         >
           <EditorTexto
+            key={`intro-${versionTextos}`}
             valor={introduccion}
-            onChange={setIntroduccion}
+            onChange={(html) => {
+              setIntroduccion(html);
+              setTextosPropios(true);
+            }}
             fuente={fuenteCss(fuente)}
             placeholder="De nuestra consideración: Por medio de la presente…"
           />
@@ -428,88 +415,35 @@ export function ProformaForm({
           onActivo={(v) => setOpciones((prev) => ({ ...prev, notas: v }))}
         >
           <EditorTexto
+            key={`nota-${versionTextos}`}
             valor={nota}
-            onChange={setNota}
+            onChange={(html) => {
+              setNota(html);
+              setTextosPropios(true);
+            }}
             fuente={fuenteCss(fuente)}
             placeholder="Ej.: Tiempo de entrega 5 días hábiles. Garantía de 12 meses. Precios incluyen IGV."
           />
         </SeccionTexto>
 
         <div className="border-t border-slate-100 pt-4">
-          <p className="text-sm font-medium text-slate-700 mb-2">Diseño del PDF</p>
-          <div className="grid grid-cols-3 gap-2">
-            {DISENOS_PROFORMA.map((d) => (
-              <button
-                type="button"
-                key={d.valor}
-                onClick={() => setDiseno(d.valor)}
-                className={`text-left px-3 py-2 rounded-lg border transition ${
-                  diseno === d.valor
-                    ? 'border-brand-600 ring-2 ring-brand-500 bg-brand-50'
-                    : 'border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <MiniaturaDiseno diseno={d.valor} color={colorAcento} />
-                <div className="text-sm font-medium text-slate-800 mt-2">{d.etiqueta}</div>
-                <div className="text-xs text-slate-500">{d.descripcion}</div>
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 mt-4">
-            <div>
-              <p className="text-sm font-medium text-slate-700 mb-1">Tipo de letra</p>
-              <select
-                value={fuente}
-                onChange={(e) => setFuente(e.target.value as FuenteProforma)}
-                className={inputClase}
-                style={{ fontFamily: fuenteCss(fuente) }}
-              >
-                {FUENTES_PROFORMA.map((f) => (
-                  <option key={f.valor} value={f.valor} style={{ fontFamily: f.css }}>
-                    {f.etiqueta}
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs text-slate-500 mt-1 truncate" style={{ fontFamily: fuenteCss(fuente) }}>
-                Proforma N.° {numero || '001-2026'} · S/ 5,500.00
+          <div className="flex items-baseline justify-between gap-3 mb-2">
+            <p className="text-sm font-medium text-slate-700">Diseño del PDF</p>
+            {predeterminado && (
+              <p className="text-xs text-slate-400 text-right">
+                Predeterminado de {empresa.nombre || 'esta empresa'}: <b>{nombreDiseno(predeterminado.diseno)}</b>
               </p>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-slate-700 mb-1">Color</p>
-              {diseno === 'clasico' ? (
-                <p className="text-xs text-slate-400 mt-2">El diseño clásico es siempre en blanco y negro.</p>
-              ) : (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {COLORES_ACENTO.map((c) => (
-                    <button
-                      type="button"
-                      key={c.valor}
-                      title={c.etiqueta}
-                      aria-label={c.etiqueta}
-                      onClick={() => setColorAcento(c.valor)}
-                      className={`w-7 h-7 rounded-full transition ${
-                        colorAcento === c.valor ? 'ring-2 ring-offset-2 ring-slate-400 scale-110' : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: c.valor }}
-                    />
-                  ))}
-                  <label
-                    title="Otro color"
-                    className="w-7 h-7 rounded-full border border-dashed border-slate-400 grid place-items-center text-slate-500 text-sm cursor-pointer overflow-hidden relative"
-                  >
-                    +
-                    <input
-                      type="color"
-                      value={colorAcento}
-                      onChange={(e) => setColorAcento(e.target.value)}
-                      className="absolute inset-0 opacity-0 cursor-pointer"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
+            )}
           </div>
+          <SelectorDiseno
+            diseno={diseno}
+            onDiseno={setDiseno}
+            fuente={fuente}
+            onFuente={setFuente}
+            colorAcento={colorAcento}
+            onColorAcento={setColorAcento}
+            muestra={`Proforma N.° ${numero || '001-2026'} · S/ 5,500.00`}
+          />
 
           <p className="text-sm font-medium text-slate-700 mt-4 mb-2">Qué incluir en la proforma</p>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2">
@@ -530,6 +464,25 @@ export function ProformaForm({
               </label>
             ))}
           </div>
+
+          {onGuardarEstilo && empresaId && (
+            <label className="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={guardarComoPredeterminado}
+                onChange={(e) => setGuardarComoPredeterminado(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              />
+              <span>
+                Usar este diseño como predeterminado de <b>{empresa.nombre || 'esta empresa'}</b>
+                <span className="block text-xs text-slate-500">
+                  {esElPredeterminado
+                    ? 'Ya es su diseño; al marcarlo también se guardan las secciones y los textos de esta proforma.'
+                    : `Las próximas proformas de ${empresa.nombre || 'esta empresa'} arrancarán con este diseño, sus secciones y sus textos.`}
+                </span>
+              </span>
+            </label>
+          )}
         </div>
 
         <div className="flex justify-end gap-2 pt-2">

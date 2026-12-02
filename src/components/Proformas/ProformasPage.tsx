@@ -3,7 +3,8 @@ import { useFinance } from '../../context/FinanceContext';
 import { siguienteNumeroProforma, totalProforma } from '../../lib/calculations';
 import { formatIsoDate, monthKeyOfIso, monthLabel, todayIso } from '../../lib/monthUtils';
 import { newId } from '../../lib/id';
-import type { DatosEmpresa, Proforma } from '../../types';
+import { estiloPredeterminado } from '../../lib/proformaDiseno';
+import type { DatosEmpresa, EstiloProforma, Proforma } from '../../types';
 import { DATOS_EMPRESA_VACIOS } from '../../context/FinanceContext';
 import { EmpresasModal } from './EmpresasModal';
 import { ProformaForm } from './ProformaForm';
@@ -38,19 +39,15 @@ export function ProformasPage() {
   function empresaDe(p: Proforma): DatosEmpresa {
     return empresas.find((e) => e.id === p.empresaId) ?? empresas[0] ?? DATOS_EMPRESA_VACIOS;
   }
-  // Una proforma nueva arranca con el diseño, las secciones y los textos de la última que creaste.
-  const ultima = state.proformas[state.proformas.length - 1];
-  const plantilla = ultima
-    ? {
-        empresaId: ultima.empresaId,
-        diseno: ultima.diseno,
-        fuente: ultima.fuente,
-        colorAcento: ultima.colorAcento,
-        opciones: ultima.opciones,
-        introduccion: ultima.introduccion,
-        nota: ultima.nota,
-      }
-    : undefined;
+  // Una proforma nueva arranca con la empresa de la última que creaste, y con el diseño predeterminado de esa empresa.
+  const empresaUltima = state.proformas[state.proformas.length - 1]?.empresaId;
+  function estiloDe(empresaId: string): EstiloProforma {
+    return estiloPredeterminado(empresaId, empresas, state.proformas);
+  }
+  function guardarEstilo(empresaId: string, estilo: EstiloProforma) {
+    const empresa = empresas.find((e) => e.id === empresaId);
+    if (empresa) actualizarEmpresa(empresaId, { ...empresa, estiloProforma: estilo });
+  }
 
   /** Copia de una proforma como punto de partida de una nueva: siguiente número libre y fecha de hoy. */
   function duplicar(p: Proforma) {
@@ -185,7 +182,9 @@ export function ProformasPage() {
       {creando && (
         <ProformaForm
           numeroSugerido={siguienteNumeroProforma(state.proformas)}
-          plantilla={plantilla}
+          empresaInicial={empresaUltima}
+          estiloDe={estiloDe}
+          onGuardarEstilo={guardarEstilo}
           empresas={empresas}
           onSubmit={(input) => agregarProforma(input)}
           onClose={() => setCreando(false)}
@@ -196,6 +195,8 @@ export function ProformasPage() {
           initial={duplicando}
           titulo={`Duplicar proforma ${state.proformas.find((p) => p.id === duplicando.id)?.numero ?? ''}`}
           numeroSugerido={duplicando.numero}
+          estiloDe={estiloDe}
+          onGuardarEstilo={guardarEstilo}
           empresas={empresas}
           onSubmit={(input) => agregarProforma(input)}
           onClose={() => setDuplicando(null)}
@@ -205,6 +206,8 @@ export function ProformasPage() {
         <ProformaForm
           initial={editando}
           numeroSugerido={editando.numero}
+          estiloDe={estiloDe}
+          onGuardarEstilo={guardarEstilo}
           empresas={empresas}
           onSubmit={(input) => actualizarProforma(editando.id, input)}
           onClose={() => setEditando(null)}

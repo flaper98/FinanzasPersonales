@@ -120,6 +120,11 @@ export interface DatosEmpresa {
   domicilio: string;
   /** Imagen de la huella digital (índice derecho), data URL base64, o ''. */
   huella: string;
+  /**
+   * Diseño con que arrancan las proformas de esta empresa (diseño, letra, color, secciones y textos),
+   * para que cada remitente tenga su propio formato. null: se usa el de su última proforma.
+   */
+  estiloProforma: EstiloProforma | null;
 }
 
 /** Dónde va el bloque de firma (y huella) al pie de un documento de cotización. */
@@ -180,7 +185,7 @@ export interface ItemProforma {
 }
 
 /** Estilo visual del PDF de la proforma. */
-export type DisenoProforma = 'clasico' | 'moderno' | 'minimalista';
+export type DisenoProforma = 'clasico' | 'moderno' | 'minimalista' | 'mecanografiado' | 'lateral';
 
 /** Tipografía de todo el documento (ver FUENTES_PROFORMA; se cargan desde Google Fonts en index.html). */
 export type FuenteProforma = 'inter' | 'poppins' | 'montserrat' | 'lato' | 'lora' | 'merriweather';
@@ -236,6 +241,9 @@ export interface Proforma {
 }
 
 export type NewProformaInput = Omit<Proforma, 'id'>;
+
+/** El aspecto de una proforma sin sus datos: lo que se guarda como predeterminado de cada empresa. */
+export type EstiloProforma = Pick<Proforma, 'diseno' | 'fuente' | 'colorAcento' | 'opciones' | 'introduccion' | 'nota'>;
 
 /** Presupuesto de un proyecto/trabajo: cuánto vas a cobrar (montoTotal) contra cuánto planeas gastar (costos), para ver la ganancia. */
 export interface PresupuestoProyecto {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DATOS_EMPRESA_VACIOS } from '../../context/FinanceContext';
+import { estiloPredeterminado, nombreDiseno } from '../../lib/proformaDiseno';
 import type { DatosEmpresa, Proforma } from '../../types';
 import { Modal } from '../common/Modal';
 import { DatosEmpresaForm } from './DatosEmpresaForm';
@@ -21,6 +22,8 @@ export function EmpresasModal({
   onClose: () => void;
 }) {
   const [editando, setEditando] = useState<DatosEmpresa | null>(null);
+  /** El diseño con que sale una proforma nueva de cada empresa. */
+  const estiloDe = (id: string) => estiloPredeterminado(id, empresas, proformas);
 
   function eliminar(e: DatosEmpresa) {
     const usadas = proformas.filter((p) => p.empresaId === e.id).length;
@@ -34,7 +37,7 @@ export function EmpresasModal({
     <Modal title="Mis empresas" onClose={onClose} maxWidth="max-w-xl">
       <p className="text-xs text-slate-400 mb-3">
         Al crear una proforma eliges desde qué empresa la emites: su nombre, RUC, logo, cuenta bancaria y firma salen en
-        el documento.
+        el documento, con el diseño propio de esa empresa.
       </p>
 
       {empresas.length === 0 ? (
@@ -55,7 +58,8 @@ export function EmpresasModal({
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-slate-800 truncate">{e.nombre || 'Sin nombre'}</div>
                   <div className="text-xs text-slate-500">
-                    {e.ruc ? `RUC ${e.ruc}` : 'Sin RUC'} · {usadas} proforma{usadas === 1 ? '' : 's'}
+                    {e.ruc ? `RUC ${e.ruc}` : 'Sin RUC'} · {usadas} proforma{usadas === 1 ? '' : 's'} · Diseño{' '}
+                    {nombreDiseno(estiloDe(e.id).diseno)}
                   </div>
                 </div>
                 <button onClick={() => setEditando(e)} className="text-brand-600 hover:underline text-xs font-medium">
@@ -85,6 +89,10 @@ export function EmpresasModal({
       {editando && (
         <DatosEmpresaForm
           initial={editando}
+          estiloInicial={editando.estiloProforma ?? estiloDe(editando.id)}
+          otras={empresas
+            .filter((e) => e.id !== editando.id)
+            .map((e) => ({ nombre: e.nombre, estilo: estiloDe(e.id) }))}
           onSubmit={(input) => (editando.id ? onActualizar(editando.id, input) : onAgregar(input))}
           onClose={() => setEditando(null)}
         />

@@ -7,7 +7,7 @@ import { fuenteCss, partesDescripcion, sumarDiasHabiles, tinte } from '../../lib
 import type { DatosEmpresa, ItemProforma, Proforma } from '../../types';
 
 /**
- * La hoja de la proforma tal como se imprime, en sus tres diseños. Solo
+ * La hoja de la proforma tal como se imprime, en sus cinco diseños. Solo
  * dibuja: los botones (Descargar PDF, Editar, …) están en ProformaPreview.
  *
  * El color de acento llega como variables CSS (--ac, --ac-suave, --ac-medio)
@@ -23,7 +23,7 @@ function formatNumero(n: number): string {
   return n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** Todo lo que los tres diseños necesitan, ya calculado y filtrado según los checks de la proforma. */
+/** Todo lo que los diseños necesitan, ya calculado y filtrado según los checks de la proforma. */
 function datosDocumento(proforma: Proforma, empresa: DatosEmpresa) {
   const op = proforma.opciones;
   const total = totalProforma(proforma.items);
@@ -536,6 +536,338 @@ function Minimalista({ proforma, empresa, d }: { proforma: Proforma; empresa: Da
   );
 }
 
+/* ───────────────────────── Mecanografiado ───────────────────────── */
+
+const MONO = "'Courier Prime', 'Courier New', Courier, monospace";
+
+/** Iniciales de la empresa, para el círculo del logo cuando no hay imagen. */
+function iniciales(nombre: string): string {
+  const palabras = nombre.split(/\s+/).filter((p) => /^[\p{L}\d]/u.test(p));
+  return (palabras.slice(0, 2).map((p) => p[0]).join('') || '?').toUpperCase();
+}
+
+/**
+ * Estilo "máquina de escribir": título gigante en minúsculas, encabezados en letra
+ * monoespaciada, tabla en recuadro sin columna de N.° y el TOTAL en una caja de borde grueso.
+ */
+function Mecanografiado({ proforma, empresa, d }: { proforma: Proforma; empresa: DatosEmpresa; d: Datos }) {
+  const mono: CSSProperties = { fontFamily: MONO };
+  const titulo = 'text-[15px] uppercase text-black';
+  const tituloCondiciones =
+    d.notas && d.hayBanco ? 'Condiciones y forma de pago' : d.notas ? 'Condiciones' : 'Forma de pago';
+  const filas = (
+    [
+      ['N.° de proforma', proforma.numero],
+      ['Fecha', d.fechaEmision],
+      ['Válida hasta', d.validaHasta],
+      ['Moneda', 'Soles'],
+    ] as const
+  ).filter(([, v]) => v);
+
+  return (
+    <div className="contents text-neutral-800">
+      <header className="flex items-start justify-between gap-6">
+        <div>
+          <div
+            className="h-3 w-60 opacity-40"
+            style={{ backgroundImage: 'repeating-linear-gradient(-45deg, var(--ac) 0 1.5px, transparent 1.5px 6px)' }}
+          />
+          <h1 style={mono} className="mt-2.5 text-[48px] leading-none text-black">
+            proforma
+          </h1>
+        </div>
+        {d.op.logo &&
+          (d.logo ? (
+            <div className="w-20 h-20 shrink-0 rounded-full border border-neutral-300 bg-white grid place-items-center overflow-hidden">
+              <img src={d.logo} alt="Logo" className="max-w-[78%] max-h-[78%] object-contain" />
+            </div>
+          ) : (
+            <div
+              style={mono}
+              className="w-20 h-20 shrink-0 rounded-full bg-[var(--ac)] text-white grid place-items-center text-[26px] font-bold"
+            >
+              {iniciales(empresa.nombre)}
+            </div>
+          ))}
+      </header>
+
+      <section className="mt-7 grid grid-cols-[1fr_auto] gap-x-10">
+        <div className="min-w-0">
+          <div style={mono} className={titulo}>
+            Enviado por
+          </div>
+          <div className="mt-1.5 space-y-0.5 leading-snug">
+            <div className="font-semibold text-black">{empresa.nombre || 'Tu empresa'}</div>
+            {empresa.ruc && <div>RUC {empresa.ruc}</div>}
+            {d.contacto.map((linea) => (
+              <div key={linea}>{linea}</div>
+            ))}
+          </div>
+        </div>
+        <dl className="grid grid-cols-[auto_7rem] gap-x-6 gap-y-0.5 items-baseline content-start">
+          {filas.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt style={mono} className="text-right text-[15px] uppercase text-black">
+                {k}
+              </dt>
+              <dd className="text-right tabular-nums">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="mt-6 flex gap-16">
+        <div className="min-w-0 max-w-[55%]">
+          <div style={mono} className={titulo}>
+            Dirigido a
+          </div>
+          <div className="mt-1.5 space-y-0.5 leading-snug">
+            <div className="font-semibold text-black">{proforma.clienteNombre || '—'}</div>
+            {proforma.clienteRuc && <div>RUC {proforma.clienteRuc}</div>}
+          </div>
+        </div>
+        {d.atencion && (
+          <div className="min-w-0">
+            <div style={mono} className={titulo}>
+              Atención
+            </div>
+            <div className="mt-1.5 space-y-0.5 leading-snug">
+              <div className="text-black">{d.atencion}</div>
+              {d.cargo && <div>{d.cargo}</div>}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {d.introduccion && <TextoRico html={d.introduccion} className="mt-5" />}
+
+      <table className="mt-5 w-full table-fixed border-collapse border border-black">
+        <thead>
+          <tr style={mono} className="border-b border-black text-[14px] uppercase text-black align-top">
+            <th className="w-20 px-3 pt-2.5 pb-2 text-left font-normal">{d.colCantidad}</th>
+            <th className="px-3 pt-2.5 pb-2 text-left font-normal">Descripción</th>
+            <th className="w-32 px-3 pt-2.5 pb-2 text-right font-normal">
+              {d.esServicio ? 'Tarifa por hora' : 'Precio unitario'}
+            </th>
+            <th className="w-32 px-3 pt-2.5 pb-2 text-right font-normal">Importe</th>
+          </tr>
+        </thead>
+        <tbody>
+          {proforma.items.map((item) => (
+            <tr key={item.id} className="border-b border-black align-top break-inside-avoid">
+              <td className="px-3 py-2 tabular-nums">{item.cantidad}</td>
+              <td className="px-3 py-2 break-words">
+                <Descripcion item={item} />
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">{formatNumero(item.precioUnitario)}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{formatNumero(totalItemProforma(item))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {d.esServicio && (
+        <div className="mt-3 flex justify-end gap-10 px-3">
+          <span>Total horas</span>
+          <span className="w-24 text-right tabular-nums">{d.totalHoras}</span>
+        </div>
+      )}
+
+      <div className="mt-5 border-2 border-black px-3 py-2 flex items-baseline justify-between gap-6 break-inside-avoid">
+        <span style={mono} className="text-[32px] leading-none text-black">
+          TOTAL
+        </span>
+        <span className="text-[25px] leading-none font-bold tabular-nums text-black">{formatMonto(d.total)}</span>
+      </div>
+      {d.letras && <div className="mt-1.5 text-right text-[10.5px] tracking-wide">{d.letras}</div>}
+
+      {/* Condiciones y forma de pago a la izquierda; la firma a la derecha, justo debajo del total. */}
+      {(d.notas || d.hayBanco || d.op.firma) && (
+        <section className="mt-4 grid grid-cols-[1fr_14rem] gap-x-10 items-start break-inside-avoid">
+          <div className="min-w-0 pt-4">
+            {(d.notas || d.hayBanco) && (
+              <>
+                <div style={mono} className={titulo}>
+                  {tituloCondiciones}
+                </div>
+                {d.notas && <TextoRico html={d.notas} className="mt-1.5" />}
+                {d.hayBanco && (
+                  <div className="mt-2.5 leading-relaxed">
+                    {empresa.banco && <div>{empresa.banco}</div>}
+                    <div>Titular: {empresa.nombre}</div>
+                    {empresa.numeroCuenta && <div className="tabular-nums">N.° de cuenta: {empresa.numeroCuenta}</div>}
+                    {empresa.numeroCci && <div className="tabular-nums">CCI: {empresa.numeroCci}</div>}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          {d.op.firma ? (
+            <div className="text-center">
+              {empresa.firma ? (
+                <img src={empresa.firma} alt="Firma" className="h-20 mx-auto object-contain" />
+              ) : (
+                <div className="h-20" />
+              )}
+              <div className="border-t border-black pt-1 text-black">{empresa.nombre}</div>
+              {empresa.ruc && <div>RUC {empresa.ruc}</div>}
+            </div>
+          ) : (
+            <div />
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────────── Lateral ───────────────────────────── */
+
+/**
+ * Barra de color a la izquierda con todo lo tuyo (empresa, datos de la proforma y forma de
+ * pago) y, a la derecha, el cliente y los ítems como lista, sin tabla.
+ */
+function Lateral({ proforma, empresa, d }: { proforma: Proforma; empresa: DatosEmpresa; d: Datos }) {
+  const etiquetaLado = 'text-[9px] font-bold uppercase tracking-[0.18em] text-white/70';
+  const etiqueta = 'text-[9.5px] font-bold uppercase tracking-[0.16em] text-[var(--ac)]';
+  const detalles = (
+    [
+      ['Fecha de emisión', d.fechaEmision],
+      ['Validez', d.validez],
+      ['Válida hasta', d.validaHasta],
+      ['Moneda', 'Soles (PEN)'],
+    ] as const
+  ).filter(([, v]) => v);
+
+  return (
+    <div className="grow flex gap-8">
+      <aside className="w-[15rem] shrink-0 rounded-xl bg-[var(--ac)] text-white px-5 py-6 flex flex-col gap-6">
+        <div>
+          {d.logo && (
+            <div className="mb-4 inline-block rounded-lg bg-white p-2">
+              <img src={d.logo} alt="Logo" className="max-h-14 max-w-[10rem] object-contain" />
+            </div>
+          )}
+          <div className="text-[16px] font-bold leading-tight">{empresa.nombre || 'Tu empresa'}</div>
+          {empresa.ruc && <div className="mt-1 text-white/80 tabular-nums">RUC {empresa.ruc}</div>}
+          {d.contacto.length > 0 && (
+            <div className="mt-3 space-y-1 text-white/80 leading-snug break-words">
+              {d.contacto.map((linea) => (
+                <div key={linea}>{linea}</div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-white/25 pt-5">
+          <div className={etiquetaLado}>Proforma</div>
+          <div className="mt-1.5 text-[22px] font-bold tabular-nums leading-none">N.° {proforma.numero}</div>
+          <dl className="mt-4 space-y-2.5">
+            {detalles.map(([k, v]) => (
+              <div key={k}>
+                <dt className={etiquetaLado}>{k}</dt>
+                <dd className="mt-0.5 font-medium">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+
+        {d.hayBanco && (
+          <div className="mt-auto border-t border-white/25 pt-5">
+            <div className={etiquetaLado}>Forma de pago</div>
+            <div className="mt-2 space-y-2 leading-snug">
+              {empresa.banco && <div className="font-semibold">{empresa.banco}</div>}
+              {empresa.numeroCuenta && (
+                <div>
+                  <div className="text-[10px] text-white/70">N.° de cuenta</div>
+                  <div className="tabular-nums break-all">{empresa.numeroCuenta}</div>
+                </div>
+              )}
+              {empresa.numeroCci && (
+                <div>
+                  <div className="text-[10px] text-white/70">CCI</div>
+                  <div className="tabular-nums break-all">{empresa.numeroCci}</div>
+                </div>
+              )}
+              <div>
+                <div className="text-[10px] text-white/70">Titular</div>
+                <div>{empresa.nombre}</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </aside>
+
+      <div className="flex-1 min-w-0 flex flex-col pt-2">
+        <div className={etiqueta}>Propuesta económica para</div>
+        <div className="mt-1.5 text-[22px] font-bold leading-tight text-slate-900">{proforma.clienteNombre || '—'}</div>
+        {proforma.clienteRuc && <div className="mt-1 text-slate-500">RUC {proforma.clienteRuc}</div>}
+        {d.atencion && (
+          <div className="mt-0.5 text-slate-600">
+            Atención: <span className="font-medium text-slate-800">{d.atencion}</span>
+            {d.cargo && <span className="text-slate-500"> · {d.cargo}</span>}
+          </div>
+        )}
+
+        {d.introduccion && <TextoRico html={d.introduccion} className="mt-6 text-slate-700 leading-relaxed" />}
+
+        <div className="mt-7 flex items-end justify-between border-b-2 border-slate-900 pb-1.5">
+          <span className={etiqueta}>Detalle</span>
+          <span className={etiqueta}>Importe</span>
+        </div>
+        <ol>
+          {proforma.items.map((item, idx) => (
+            <li key={item.id} className="flex gap-3 py-3 border-b border-dashed border-slate-300 break-inside-avoid">
+              <span className="mt-px w-6 h-6 shrink-0 rounded-full bg-[var(--ac-suave)] text-[var(--ac)] text-[10px] font-bold grid place-items-center tabular-nums">
+                {idx + 1}
+              </span>
+              <div className="flex-1 min-w-0">
+                <Descripcion item={item} />
+              </div>
+              <div className="w-32 shrink-0 text-right">
+                <div className="font-semibold text-slate-900 tabular-nums">{formatMonto(totalItemProforma(item))}</div>
+                <div className="mt-0.5 text-[10.5px] text-slate-500 tabular-nums">
+                  {item.cantidad} {d.esServicio ? 'h' : 'und.'} × {formatNumero(item.precioUnitario)}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-5 ml-auto w-72 break-inside-avoid">
+          {d.esServicio && (
+            <div className="flex justify-between px-4 mb-1.5 text-slate-500">
+              <span>Total horas</span>
+              <span className="tabular-nums">{d.totalHoras}</span>
+            </div>
+          )}
+          <div className="rounded-xl bg-[var(--ac)] text-white px-4 py-3 flex items-baseline justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/80">Total</span>
+            <span className="text-[22px] font-bold tabular-nums">{formatMonto(d.total)}</span>
+          </div>
+          {d.letras && <div className="mt-1.5 px-1 text-right text-[10px] text-slate-500">{d.letras}</div>}
+        </div>
+
+        <div className="grow min-h-8" />
+
+        {(d.notas || d.op.firma) && (
+          <div className="grid grid-cols-[1fr_13rem] gap-x-8 items-end break-inside-avoid">
+            <div className="min-w-0">
+              {d.notas && (
+                <>
+                  <div className={`${etiqueta} mb-1.5`}>Términos y condiciones</div>
+                  <TextoRico html={d.notas} className="text-slate-600" />
+                </>
+              )}
+            </div>
+            {d.op.firma ? <BloqueFirma empresa={empresa} claseLinea="border-slate-400" /> : <div />}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ──────────────────────────────────────────────────────────────────── */
 
 export function ProformaDocumento({ proforma, datosEmpresa }: { proforma: Proforma; datosEmpresa: DatosEmpresa }) {
@@ -551,6 +883,9 @@ export function ProformaDocumento({ proforma, datosEmpresa }: { proforma: Profor
   let contenido: ReactNode;
   if (proforma.diseno === 'moderno') contenido = <Moderno proforma={proforma} empresa={datosEmpresa} d={d} />;
   else if (proforma.diseno === 'minimalista') contenido = <Minimalista proforma={proforma} empresa={datosEmpresa} d={d} />;
+  else if (proforma.diseno === 'mecanografiado')
+    contenido = <Mecanografiado proforma={proforma} empresa={datosEmpresa} d={d} />;
+  else if (proforma.diseno === 'lateral') contenido = <Lateral proforma={proforma} empresa={datosEmpresa} d={d} />;
   else contenido = <Clasico proforma={proforma} empresa={datosEmpresa} d={d} />;
 
   return (
