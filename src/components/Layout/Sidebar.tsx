@@ -10,6 +10,8 @@ const TABS: Array<{ id: Page; label: string }> = [
   { id: 'tarjetas', label: 'Tarjetas' },
   { id: 'proformas', label: 'Proformas' },
   { id: 'cotizaciones', label: 'Cotizaciones' },
+  { id: 'solicitudes', label: 'Solicitudes de pago' },
+  { id: 'clientes', label: 'Clientes' },
   { id: 'presupuesto', label: 'Presupuesto' },
   { id: 'graficos', label: 'Gráficos' },
   { id: 'backup', label: 'Backup' },

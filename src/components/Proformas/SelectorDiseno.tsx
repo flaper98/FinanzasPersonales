@@ -91,6 +91,39 @@ export function MiniaturaDiseno({ diseno, color }: { diseno: DisenoProforma; col
   );
 }
 
+/** Muestras de color de acento, más "+" para elegir cualquier otro. */
+export function SelectorColor({ valor, onChange }: { valor: string; onChange: (c: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {COLORES_ACENTO.map((c) => (
+        <button
+          type="button"
+          key={c.valor}
+          title={c.etiqueta}
+          aria-label={c.etiqueta}
+          onClick={() => onChange(c.valor)}
+          className={`w-7 h-7 rounded-full transition ${
+            valor === c.valor ? 'ring-2 ring-offset-2 ring-slate-400 scale-110' : 'hover:scale-110'
+          }`}
+          style={{ backgroundColor: c.valor }}
+        />
+      ))}
+      <label
+        title="Otro color"
+        className="w-7 h-7 rounded-full border border-dashed border-slate-400 grid place-items-center text-slate-500 text-sm cursor-pointer overflow-hidden relative"
+      >
+        +
+        <input
+          type="color"
+          value={valor}
+          onChange={(e) => onChange(e.target.value)}
+          className="absolute inset-0 opacity-0 cursor-pointer"
+        />
+      </label>
+    </div>
+  );
+}
+
 /** Elección de diseño, tipo de letra y color de la proforma (en el formulario de la proforma y en el de cada empresa). */
 export function SelectorDiseno({
   diseno,
@@ -156,33 +189,7 @@ export function SelectorDiseno({
           {diseno === 'clasico' ? (
             <p className="text-xs text-slate-400 mt-2">El diseño clásico es siempre en blanco y negro.</p>
           ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {COLORES_ACENTO.map((c) => (
-                <button
-                  type="button"
-                  key={c.valor}
-                  title={c.etiqueta}
-                  aria-label={c.etiqueta}
-                  onClick={() => onColorAcento(c.valor)}
-                  className={`w-7 h-7 rounded-full transition ${
-                    colorAcento === c.valor ? 'ring-2 ring-offset-2 ring-slate-400 scale-110' : 'hover:scale-110'
-                  }`}
-                  style={{ backgroundColor: c.valor }}
-                />
-              ))}
-              <label
-                title="Otro color"
-                className="w-7 h-7 rounded-full border border-dashed border-slate-400 grid place-items-center text-slate-500 text-sm cursor-pointer overflow-hidden relative"
-              >
-                +
-                <input
-                  type="color"
-                  value={colorAcento}
-                  onChange={(e) => onColorAcento(e.target.value)}
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                />
-              </label>
-            </div>
+            <SelectorColor valor={colorAcento} onChange={onColorAcento} />
           )}
         </div>
       </div>

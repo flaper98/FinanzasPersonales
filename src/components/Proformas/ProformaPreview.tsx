@@ -29,6 +29,7 @@ export function ProformaPreview({
   onDuplicar,
   onEliminar,
   onAgregarAIngresos,
+  onSolicitarPago,
 }: {
   proforma: Proforma;
   datosEmpresa: DatosEmpresa;
@@ -38,6 +39,8 @@ export function ProformaPreview({
   onDuplicar?: () => void;
   onEliminar?: () => void;
   onAgregarAIngresos?: () => void;
+  /** Crear la solicitud de pago de esta proforma. */
+  onSolicitarPago?: () => void;
 }) {
   /**
    * El navegador usa el título de la pestaña como nombre sugerido al
@@ -81,6 +84,11 @@ export function ProformaPreview({
             {onDuplicar && (
               <button onClick={onDuplicar} className={botonSecundario}>
                 Duplicar
+              </button>
+            )}
+            {onSolicitarPago && (
+              <button onClick={onSolicitarPago} className={botonSecundario}>
+                Solicitar pago
               </button>
             )}
             {onAgregarAIngresos && (

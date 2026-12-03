@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { DatosEmpresa, NewPaqueteCotizacionInput, PaqueteCotizacion, PlantillaDocumento, Proforma } from '../../types';
+import type { Cliente, DatosEmpresa, NewPaqueteCotizacionInput, PaqueteCotizacion, PlantillaDocumento, Proforma } from '../../types';
 import { Modal } from '../common/Modal';
 import { totalProforma } from '../../lib/calculations';
 import { todayIso } from '../../lib/monthUtils';
@@ -19,6 +19,7 @@ export function PaqueteForm({
   plantillas,
   proformas,
   anteriores,
+  clientes,
   onSubmit,
   onClose,
 }: {
@@ -30,6 +31,8 @@ export function PaqueteForm({
   proformas: Proforma[];
   /** Cotizaciones anteriores: sugieren entidades y recuerdan la ciudad de cada una. */
   anteriores: PaqueteCotizacion[];
+  /** Registro de clientes: también se sugieren como entidad. */
+  clientes: Cliente[];
   onSubmit: (input: NewPaqueteCotizacionInput) => void;
   onClose: () => void;
 }) {
@@ -49,7 +52,11 @@ export function PaqueteForm({
   const proforma = proformas.find((p) => p.id === proformaId) ?? null;
   const proformasOrdenadas = [...proformas].sort((a, b) => b.fecha.localeCompare(a.fecha));
   const entidadesConocidas = [
-    ...new Set([...anteriores.map((a) => a.entidad), ...proformas.map((p) => p.clienteNombre)].filter(Boolean)),
+    ...new Set(
+      [...clientes.map((c) => c.nombre), ...anteriores.map((a) => a.entidad), ...proformas.map((p) => p.clienteNombre)].filter(
+        Boolean,
+      ),
+    ),
   ];
   const seleccionadas = plantillas.filter((p) => plantillaIds.includes(p.id));
   const faltantes = empresa

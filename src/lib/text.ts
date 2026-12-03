@@ -57,6 +57,15 @@ export function montoEnLetrasSoles(monto: number): string {
   return `SON ${enteroEnLetras(soles).toUpperCase()} Y ${cc}/100 SOLES`;
 }
 
+/** Monto en letras para el medio de un párrafo: 25000 → "Veinticinco mil con 00/100 soles". */
+export function montoEnLetrasFrase(monto: number): string {
+  const centimos = Math.round(monto * 100);
+  const soles = Math.floor(centimos / 100);
+  const cc = String(centimos % 100).padStart(2, '0');
+  const letras = soles >= 1_000_000_000 ? soles.toLocaleString('es-PE') : enteroEnLetras(soles);
+  return `${letras.charAt(0).toUpperCase()}${letras.slice(1)} con ${cc}/100 soles`;
+}
+
 /**
  * Normaliza un texto libre a Título Consistente: recorta espacios, colapsa
  * espacios repetidos y deja en mayúscula solo la primera letra de cada

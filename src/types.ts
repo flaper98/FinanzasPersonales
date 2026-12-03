@@ -125,7 +125,83 @@ export interface DatosEmpresa {
    * para que cada remitente tenga su propio formato. null: se usa el de su última proforma.
    */
   estiloProforma: EstiloProforma | null;
+  /** Texto y formato con que arrancan sus solicitudes de pago. null: el texto estándar. */
+  estiloSolicitud: EstiloSolicitud | null;
 }
+
+/** Cliente registrado: sus datos se completan solos en proformas, cotizaciones y solicitudes de pago. */
+export interface Cliente {
+  id: string;
+  /** Nombre o razón social, ej. "Municipalidad Distrital de Tahuanía". */
+  nombre: string;
+  ruc: string;
+  /** Ej. "Jr. 7 de Junio S/N – Tahuanía, Atalaya, Ucayali". */
+  direccion: string;
+  /** Persona a quien se dirigen los documentos. */
+  contacto: string;
+  /** Cargo u oficina de esa persona, ej. "Sub Gerente de Logística y Patrimonio". */
+  cargo: string;
+  telefono: string;
+  email: string;
+  notas: string;
+}
+
+export type NewClienteInput = Omit<Cliente, 'id'>;
+
+/** Documento del cliente que respalda el servicio cobrado. */
+export type TipoOrden = 'servicio' | 'compra';
+
+/** Carta con la que pides el pago de un servicio ya entregado (ej. "CARTA N° 016-2026-FAPH"). */
+export interface SolicitudPago {
+  id: string;
+  /** Empresa / persona que cobra (id de FinanceState.empresas). */
+  empresaId: string;
+  /** Ej. "016-2026-FAPH": correlativo-año-siglas, propio de cada empresa. */
+  numero: string;
+  /** ISO yyyy-MM-dd */
+  fecha: string;
+  /** Lugar de la fecha, ej. "Bolognesi". */
+  lugar: string;
+  clienteNombre: string;
+  clienteRuc: string;
+  clienteDireccion: string;
+  clienteContacto: string;
+  clienteCargo: string;
+  /** Proforma de la que sale (opcional): aporta cliente, servicio y monto. */
+  proformaId: string | null;
+  /** Ej. "Servicio de desarrollo e implementación del Sistema de Inventario". */
+  servicio: string;
+  monto: number;
+  tipoOrden: TipoOrden;
+  numeroOrden: string;
+  /** ISO yyyy-MM-dd, o '' si no se indica. */
+  fechaOrden: string;
+  expedienteSiaf: string;
+  /** Texto plano. */
+  asunto: string;
+  /** HTML con datos variables ({{MONTO}}, {{ORDEN}}, …) que se completan al mostrarla. */
+  cuerpo: string;
+  /** Documentos que se adjuntan (texto plano, admite variables). */
+  adjuntos: string[];
+  /** Despedida (HTML), ej. "Agradeciendo de antemano… Atentamente,". */
+  cierre: string;
+  colorAcento: string;
+  fuente: FuenteProforma;
+  logo: boolean;
+  firma: boolean;
+  /** Documentos de Cotizaciones (ej. carta de autorización CCI) que salen en el mismo PDF, después de la carta. */
+  plantillaIds: string[];
+  /** Si el cliente ya pagó. */
+  pagada: boolean;
+}
+
+export type NewSolicitudPagoInput = Omit<SolicitudPago, 'id'>;
+
+/** Lo que se guarda como predeterminado de cada empresa para sus solicitudes de pago. */
+export type EstiloSolicitud = Pick<
+  SolicitudPago,
+  'cuerpo' | 'adjuntos' | 'cierre' | 'colorAcento' | 'fuente' | 'logo' | 'firma' | 'plantillaIds'
+>;
 
 /** Dónde va el bloque de firma (y huella) al pie de un documento de cotización. */
 export type AlineacionFirma = 'izquierda' | 'centro' | 'derecha';
@@ -270,6 +346,9 @@ export interface FinanceState {
   presupuestosProyecto: PresupuestoProyecto[];
   plantillasDocumento: PlantillaDocumento[];
   paquetesCotizacion: PaqueteCotizacion[];
+  /** Registro de clientes (se completa solo con los de proformas, cotizaciones y solicitudes). */
+  clientes: Cliente[];
+  solicitudesPago: SolicitudPago[];
 }
 
 export type NewIngresoInput = Omit<Ingreso, 'id'>;

@@ -37,7 +37,7 @@ export const VARIABLES_DOCUMENTO: { clave: string; descripcion: string; grupo: '
   { clave: 'ANIO', descripcion: '2026', grupo: 'Fecha' },
 ];
 
-const MESES = [
+export const MESES = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
 ];
@@ -46,16 +46,20 @@ function formatMonto(n: number): string {
   return n.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', minimumFractionDigits: 2 });
 }
 
-/** Valor de cada variable para una cotización concreta. */
+/**
+ * Valor de cada variable para una cotización concreta. El monto sale de la
+ * proforma, salvo que se indique `monto` (ej. el de una solicitud de pago).
+ */
 export function valoresVariables(
   paquete: Pick<PaqueteCotizacion, 'entidad' | 'ciudad' | 'numeroSolicitud' | 'fecha' | 'objeto'>,
   empresa: DatosEmpresa,
   proforma: Proforma | null,
+  monto?: number | null,
 ): Record<string, string> {
   const [anio, mes, dia] = paquete.fecha.split('-');
   const nombreMes = MESES[Number(mes) - 1] ?? '';
   const fechaLarga = `${Number(dia)} de ${nombreMes} del ${anio}`;
-  const total = proforma ? totalProforma(proforma.items) : null;
+  const total = monto !== undefined ? monto : proforma ? totalProforma(proforma.items) : null;
   return {
     NOMBRE: empresa.representante || empresa.nombre,
     DNI: empresa.dni,
@@ -107,12 +111,15 @@ export function aplicarVariables(html: string, valores: Record<string, string>):
 
 /** Variables que la plantilla usa pero que no tienen valor (para avisar antes de generar). */
 export function variablesFaltantes(plantillas: PlantillaDocumento[], valores: Record<string, string>): string[] {
+  return variablesFaltantesEn(plantillas.flatMap((p) => [p.cuerpo, p.pieFirma]), valores);
+}
+
+/** Variables usadas en estos textos que no tienen valor. */
+export function variablesFaltantesEn(textos: string[], valores: Record<string, string>): string[] {
   const faltan = new Set<string>();
-  for (const p of plantillas) {
-    for (const texto of [p.cuerpo, p.pieFirma]) {
-      for (const [, clave] of texto.matchAll(PATRON_VARIABLE)) {
-        if (clave in valores && !valores[clave]) faltan.add(clave);
-      }
+  for (const texto of textos) {
+    for (const [, clave] of texto.matchAll(PATRON_VARIABLE)) {
+      if (clave in valores && !valores[clave]) faltan.add(clave);
     }
   }
   return [...faltan];

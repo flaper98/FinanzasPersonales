@@ -153,6 +153,7 @@ export function DatosEmpresaForm({
       domicilio: domicilio.trim(),
       huella,
       estiloProforma: estilo,
+      estiloSolicitud: initial.estiloSolicitud ?? null,
     };
   }
 

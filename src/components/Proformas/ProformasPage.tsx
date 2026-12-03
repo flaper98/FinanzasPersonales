@@ -4,11 +4,15 @@ import { siguienteNumeroProforma, totalProforma } from '../../lib/calculations';
 import { formatIsoDate, monthKeyOfIso, monthLabel, todayIso } from '../../lib/monthUtils';
 import { newId } from '../../lib/id';
 import { estiloPredeterminado } from '../../lib/proformaDiseno';
-import type { DatosEmpresa, EstiloProforma, Proforma } from '../../types';
+import { solicitudDesdeProforma } from '../../lib/solicitudPago';
+import type { DatosEmpresa, EstiloProforma, NewSolicitudPagoInput, Proforma, SolicitudPago } from '../../types';
 import { DATOS_EMPRESA_VACIOS } from '../../context/FinanceContext';
 import { EmpresasModal } from './EmpresasModal';
 import { ProformaForm } from './ProformaForm';
 import { ProformaPreview } from './ProformaPreview';
+import { SolicitudPagoForm } from '../Solicitudes/SolicitudPagoForm';
+import { SolicitudPagoVista } from '../Solicitudes/SolicitudPagoVista';
+import { useSolicitudesPago } from '../Solicitudes/SolicitudesPage';
 
 function formatMonto(n: number): string {
   return n.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 2 });
@@ -31,6 +35,9 @@ export function ProformasPage() {
   const [viendo, setViendo] = useState<Proforma | null>(null);
   const [editandoEmpresa, setEditandoEmpresa] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const [solicitando, setSolicitando] = useState<Partial<NewSolicitudPagoInput> | null>(null);
+  const [solicitudCreada, setSolicitudCreada] = useState<SolicitudPago | null>(null);
+  const solicitudes = useSolicitudesPago();
 
   const proformas = [...state.proformas].sort((a, b) => b.fecha.localeCompare(a.fecha));
   const { empresas } = state;
@@ -63,6 +70,12 @@ export function ProformasPage() {
   function handleAgregarAIngresos(p: Proforma) {
     agregarIngresoDesdeProforma(p);
     setMensaje(`Se agregó la proforma ${p.numero} a Ingresos de ${monthLabel(monthKeyOfIso(p.fecha))}, como NO COBRADO.`);
+    setViendo(null);
+  }
+
+  /** Abre la solicitud de pago de esta proforma, con su cliente, servicio y monto ya puestos. */
+  function solicitarPago(p: Proforma) {
+    setSolicitando(solicitudDesdeProforma(p, state.clientes));
     setViendo(null);
   }
 
@@ -186,6 +199,7 @@ export function ProformasPage() {
           estiloDe={estiloDe}
           onGuardarEstilo={guardarEstilo}
           empresas={empresas}
+          clientes={state.clientes}
           onSubmit={(input) => agregarProforma(input)}
           onClose={() => setCreando(false)}
         />
@@ -198,6 +212,7 @@ export function ProformasPage() {
           estiloDe={estiloDe}
           onGuardarEstilo={guardarEstilo}
           empresas={empresas}
+          clientes={state.clientes}
           onSubmit={(input) => agregarProforma(input)}
           onClose={() => setDuplicando(null)}
         />
@@ -209,6 +224,7 @@ export function ProformasPage() {
           estiloDe={estiloDe}
           onGuardarEstilo={guardarEstilo}
           empresas={empresas}
+          clientes={state.clientes}
           onSubmit={(input) => actualizarProforma(editando.id, input)}
           onClose={() => setEditando(null)}
         />
@@ -225,6 +241,34 @@ export function ProformasPage() {
           onEliminar={() => handleEliminar(viendo)}
           onDuplicar={() => duplicar(viendo)}
           onAgregarAIngresos={() => handleAgregarAIngresos(viendo)}
+          onSolicitarPago={() => solicitarPago(viendo)}
+        />
+      )}
+      {solicitando && (
+        <SolicitudPagoForm
+          titulo="Nueva solicitud de pago"
+          initial={solicitando}
+          empresas={empresas}
+          clientes={state.clientes}
+          proformas={state.proformas}
+          solicitudes={state.solicitudesPago}
+          plantillas={state.plantillasDocumento}
+          estiloDe={solicitudes.estiloDe}
+          onGuardarEstilo={solicitudes.guardarEstilo}
+          onSubmit={(input) => {
+            const guardada = solicitudes.guardar(input);
+            setSolicitudCreada(guardada);
+            setMensaje(`Se creó la solicitud de pago N° ${guardada.numero}. La encuentras en "Solicitudes de pago".`);
+          }}
+          onClose={() => setSolicitando(null)}
+        />
+      )}
+      {solicitudCreada && (
+        <SolicitudPagoVista
+          solicitud={solicitudCreada}
+          empresa={solicitudes.empresaDe(solicitudCreada)}
+          plantillas={state.plantillasDocumento}
+          onClose={() => setSolicitudCreada(null)}
         />
       )}
       {editandoEmpresa && (

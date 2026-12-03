@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type {
   Accion,
+  Cliente,
   DatosEmpresa,
   Egreso,
   FinanceState,
@@ -12,6 +13,8 @@ import type {
   NewPresupuestoProyectoInput,
   NewProformaInput,
   NewPaqueteCotizacionInput,
+  NewClienteInput,
+  NewSolicitudPagoInput,
   PlantillaDocumento,
   NewTarjetaCreditoInput,
   Prestamo,
@@ -39,6 +42,7 @@ import { normalizarDetalle } from '../lib/text';
 import { COLOR_ACENTO_DEFAULT, OPCIONES_PROFORMA_DEFAULT } from '../lib/proformaDiseno';
 import { textoPlanoAHtml } from '../lib/html';
 import { plantillasIniciales } from '../lib/documentos';
+import { clientesDesdeHistorial, registrarCliente } from '../lib/clientes';
 
 interface FinanceContextValue {
   state: FinanceState;
@@ -81,6 +85,13 @@ interface FinanceContextValue {
   agregarPaqueteCotizacion: (input: NewPaqueteCotizacionInput) => string;
   actualizarPaqueteCotizacion: (id: string, input: NewPaqueteCotizacionInput) => void;
   eliminarPaqueteCotizacion: (id: string) => void;
+  agregarCliente: (input: NewClienteInput) => string;
+  actualizarCliente: (id: string, input: NewClienteInput) => void;
+  eliminarCliente: (id: string) => void;
+  agregarSolicitudPago: (input: NewSolicitudPagoInput) => string;
+  actualizarSolicitudPago: (id: string, input: NewSolicitudPagoInput) => void;
+  eliminarSolicitudPago: (id: string) => void;
+  alternarSolicitudPagada: (id: string) => void;
   agregarIngresoDesdeProforma: (proforma: Proforma) => void;
   agregarPresupuestoProyecto: (input: NewPresupuestoProyectoInput) => void;
   actualizarPresupuestoProyecto: (id: string, input: NewPresupuestoProyectoInput) => void;
@@ -115,6 +126,7 @@ export const DATOS_EMPRESA_VACIOS: DatosEmpresa = {
   domicilio: '',
   huella: '',
   estiloProforma: null,
+  estiloSolicitud: null,
 };
 
 /**
@@ -183,6 +195,7 @@ function normalizarDetallesEstado(state: FinanceState): FinanceState {
     state.empresas ?? (empresaLegada && empresaLegada.nombre ? [{ ...empresaLegada, id: empresaLegada.id || 'empresa-principal' }] : [])
   ).map((e) => ({ ...DATOS_EMPRESA_VACIOS, ...e }));
   const empresaPorDefecto = empresas[0]?.id ?? '';
+  const paquetesCotizacion = state.paquetesCotizacion ?? [];
   return {
     months,
     tarjetasCredito,
@@ -205,7 +218,25 @@ function normalizarDetallesEstado(state: FinanceState): FinanceState {
     presupuestosProyecto: state.presupuestosProyecto ?? [],
     // La primera vez se cargan los formatos de declaraciones juradas que pide la Municipalidad de Tahuania (editables).
     plantillasDocumento: state.plantillasDocumento ?? plantillasIniciales(newId),
-    paquetesCotizacion: state.paquetesCotizacion ?? [],
+    paquetesCotizacion,
+    // El registro de clientes empieza con los de tus proformas y cotizaciones anteriores.
+    clientes: state.clientes ?? clientesDesdeHistorial(state.proformas ?? [], paquetesCotizacion, newId),
+    solicitudesPago: state.solicitudesPago ?? [],
+  };
+}
+
+/** Datos del cliente de una proforma, para el registro de clientes. */
+function clienteDeProforma(p: NewProformaInput): Partial<NewClienteInput> & { nombre: string } {
+  return { nombre: p.clienteNombre, ruc: p.clienteRuc, contacto: p.clienteContacto, cargo: p.clienteCargo };
+}
+
+function clienteDeSolicitud(s: NewSolicitudPagoInput): Partial<NewClienteInput> & { nombre: string } {
+  return {
+    nombre: s.clienteNombre,
+    ruc: s.clienteRuc,
+    direccion: s.clienteDireccion,
+    contacto: s.clienteContacto,
+    cargo: s.clienteCargo,
   };
 }
 
@@ -243,6 +274,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     presupuestosProyecto: [],
     plantillasDocumento: [],
     paquetesCotizacion: [],
+    clientes: [],
+    solicitudesPago: [],
   });
   const [selectedMonthKey, setSelectedMonthKey] = useState<string>(currentMonthKey());
   const [cargando, setCargando] = useState(true);
@@ -511,14 +544,21 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, prestamos: prev.prestamos.filter((p) => p.id !== id) }));
   }
 
+  // Guardar un documento registra a su cliente: uno nuevo actualiza sus datos (son los vigentes);
+  // editar uno viejo solo completa los que falten, para no pisar datos más nuevos.
   function agregarProforma(input: NewProformaInput) {
-    setState((prev) => ({ ...prev, proformas: [...prev.proformas, { ...input, id: newId() }] }));
+    setState((prev) => ({
+      ...prev,
+      proformas: [...prev.proformas, { ...input, id: newId() }],
+      clientes: registrarCliente(prev.clientes, clienteDeProforma(input), newId, true),
+    }));
   }
 
   function actualizarProforma(id: string, input: NewProformaInput) {
     setState((prev) => ({
       ...prev,
       proformas: prev.proformas.map((p) => (p.id === id ? { ...p, ...input } : p)),
+      clientes: registrarCliente(prev.clientes, clienteDeProforma(input), newId, false),
     }));
   }
 
@@ -557,7 +597,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   function agregarPaqueteCotizacion(input: NewPaqueteCotizacionInput): string {
     const id = newId();
-    setState((prev) => ({ ...prev, paquetesCotizacion: [...prev.paquetesCotizacion, { ...input, id }] }));
+    setState((prev) => ({
+      ...prev,
+      paquetesCotizacion: [...prev.paquetesCotizacion, { ...input, id }],
+      clientes: registrarCliente(prev.clientes, { nombre: input.entidad }, newId, false),
+    }));
     return id;
   }
 
@@ -565,6 +609,51 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       paquetesCotizacion: prev.paquetesCotizacion.map((q) => (q.id === id ? { ...input, id } : q)),
+      clientes: registrarCliente(prev.clientes, { nombre: input.entidad }, newId, false),
+    }));
+  }
+
+  function agregarCliente(input: NewClienteInput): string {
+    const id = newId();
+    setState((prev) => ({ ...prev, clientes: [...prev.clientes, { ...input, id }] }));
+    return id;
+  }
+
+  function actualizarCliente(id: string, input: NewClienteInput) {
+    setState((prev) => ({ ...prev, clientes: prev.clientes.map((c): Cliente => (c.id === id ? { ...input, id } : c)) }));
+  }
+
+  /** Sus proformas y solicitudes no se tocan: guardan su propia copia de los datos del cliente. */
+  function eliminarCliente(id: string) {
+    setState((prev) => ({ ...prev, clientes: prev.clientes.filter((c) => c.id !== id) }));
+  }
+
+  function agregarSolicitudPago(input: NewSolicitudPagoInput): string {
+    const id = newId();
+    setState((prev) => ({
+      ...prev,
+      solicitudesPago: [...prev.solicitudesPago, { ...input, id }],
+      clientes: registrarCliente(prev.clientes, clienteDeSolicitud(input), newId, true),
+    }));
+    return id;
+  }
+
+  function actualizarSolicitudPago(id: string, input: NewSolicitudPagoInput) {
+    setState((prev) => ({
+      ...prev,
+      solicitudesPago: prev.solicitudesPago.map((s) => (s.id === id ? { ...input, id } : s)),
+      clientes: registrarCliente(prev.clientes, clienteDeSolicitud(input), newId, false),
+    }));
+  }
+
+  function eliminarSolicitudPago(id: string) {
+    setState((prev) => ({ ...prev, solicitudesPago: prev.solicitudesPago.filter((s) => s.id !== id) }));
+  }
+
+  function alternarSolicitudPagada(id: string) {
+    setState((prev) => ({
+      ...prev,
+      solicitudesPago: prev.solicitudesPago.map((s) => (s.id === id ? { ...s, pagada: !s.pagada } : s)),
     }));
   }
 
@@ -759,6 +848,13 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     agregarPaqueteCotizacion,
     actualizarPaqueteCotizacion,
     eliminarPaqueteCotizacion,
+    agregarCliente,
+    actualizarCliente,
+    eliminarCliente,
+    agregarSolicitudPago,
+    actualizarSolicitudPago,
+    eliminarSolicitudPago,
+    alternarSolicitudPagada,
     agregarIngresoDesdeProforma,
     agregarPresupuestoProyecto,
     actualizarPresupuestoProyecto,

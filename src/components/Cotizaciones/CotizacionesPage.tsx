@@ -194,6 +194,7 @@ export function CotizacionesPage() {
           plantillas={plantillas}
           proformas={proformas}
           anteriores={paquetesCotizacion}
+          clientes={state.clientes}
           onSubmit={(input) => {
             if (formulario.editandoId) {
               actualizarPaqueteCotizacion(formulario.editandoId, input);

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type {
+  Cliente,
   DatosEmpresa,
   DisenoProforma,
   EstiloProforma,
@@ -19,6 +20,7 @@ import { htmlVacio, sanitizarHtml } from '../../lib/html';
 import { OPCIONES_PROFORMA_ETIQUETAS, estiloDeProforma, fuenteCss, nombreDiseno } from '../../lib/proformaDiseno';
 import { ProformaPreview } from './ProformaPreview';
 import { SelectorDiseno } from './SelectorDiseno';
+import { CampoCliente } from '../Clientes/CampoCliente';
 import { DATOS_EMPRESA_VACIOS } from '../../context/FinanceContext';
 
 const inputClase =
@@ -76,6 +78,7 @@ export function ProformaForm({
   estiloDe,
   onGuardarEstilo,
   empresas,
+  clientes,
   onSubmit,
   onClose,
   titulo,
@@ -90,6 +93,8 @@ export function ProformaForm({
   onGuardarEstilo?: (empresaId: string, estilo: EstiloProforma) => void;
   /** Empresas registradas, para elegir la emisora. */
   empresas: DatosEmpresa[];
+  /** Registro de clientes: al elegir uno se completan RUC, contacto y cargo. */
+  clientes: Cliente[];
   onSubmit: (input: NewProformaInput) => void;
   onClose: () => void;
   /** Título del modal; por defecto "Nueva proforma" o "Editar proforma" según haya `initial`. */
@@ -280,10 +285,16 @@ export function ProformaForm({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1">Nombre / Razón social</label>
-              <input
-                required
-                value={clienteNombre}
-                onChange={(e) => setClienteNombre(e.target.value)}
+              <CampoCliente
+                clientes={clientes}
+                valor={clienteNombre}
+                ruc={clienteRuc}
+                onChange={setClienteNombre}
+                onElegir={(c) => {
+                  setClienteRuc(c.ruc);
+                  setClienteContacto(c.contacto);
+                  setClienteCargo(c.cargo);
+                }}
                 className={inputClase}
               />
             </div>
