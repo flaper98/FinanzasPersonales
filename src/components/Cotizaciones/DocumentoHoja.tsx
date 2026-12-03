@@ -33,7 +33,7 @@ export function DocumentoHoja({
           {plantilla.firma && (
             <div className="w-64 text-center">
               {empresa.firma ? (
-                <img src={empresa.firma} alt="Firma" className="h-20 mx-auto -mb-2 object-contain" />
+                <img src={empresa.firma} alt="Firma" className="h-20 mx-auto -mb-2 object-contain mix-blend-multiply" />
               ) : (
                 <div className="h-20" />
               )}

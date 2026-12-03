@@ -308,6 +308,7 @@ export function SolicitudPagoForm({
           <div>
             <label className={etiquetaClase}>Lugar</label>
             <input
+              required
               value={lugar}
               onChange={(e) => {
                 setLugar(e.target.value);

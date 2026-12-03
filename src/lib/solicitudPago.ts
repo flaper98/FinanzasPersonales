@@ -161,13 +161,18 @@ export function siguienteNumeroSolicitud(empresa: DatosEmpresa, solicitudes: Sol
   return `${String(max + 1).padStart(3, '0')}-${anio}${siglas ? `-${siglas}` : ''}`;
 }
 
-/** Lugar de la fecha: el de su última carta o, si no hay, lo último de su dirección ("… – Bolognesi"). */
+/**
+ * Lugar de la fecha: el de su última carta; si no tiene, lo último de su
+ * dirección ("… – Bolognesi"); si tampoco, el de tu última carta de cualquier empresa.
+ */
 export function lugarSugerido(empresa: DatosEmpresa, solicitudes: SolicitudPago[]): string {
   const ultima = propiasPorFecha(empresa.id, solicitudes).reverse().find((s) => s.lugar.trim());
   if (ultima) return ultima.lugar;
   const partes = empresa.direccion.split(/\s[–—-]\s|,/).map((p) => p.trim()).filter(Boolean);
   const ultimaParte = partes.length > 1 ? partes[partes.length - 1] : '';
-  return ultimaParte && ultimaParte.length <= 30 && !/\d/.test(ultimaParte) ? ultimaParte : '';
+  if (ultimaParte && ultimaParte.length <= 30 && !/\d/.test(ultimaParte)) return ultimaParte;
+  const deOtra = [...solicitudes].sort((a, b) => b.fecha.localeCompare(a.fecha)).find((s) => s.lugar.trim());
+  return deOtra?.lugar ?? '';
 }
 
 export function estiloDeSolicitud(s: EstiloSolicitud): EstiloSolicitud {
@@ -188,7 +193,7 @@ export function estiloDeSolicitud(s: EstiloSolicitud): EstiloSolicitud {
  * 1. el que guardaste como predeterminado de esa empresa;
  * 2. si no hay, el texto estándar con el formato de su última solicitud;
  * 3. si es su primera, el texto estándar con el color de sus proformas, y la
- *    carta de autorización (CCI) de Cotizaciones si la tienes.
+ *    carta de autorización (CCI) de Cotizaciones si la empresa tiene su CCI cargado.
  */
 export function estiloSolicitudPredeterminado(
   empresaId: string,
@@ -221,7 +226,9 @@ export function estiloSolicitudPredeterminado(
     fuente: 'merriweather',
     logo: true,
     firma: true,
-    plantillaIds: plantillas.filter((p) => /autorizaci[oó]n|cci/i.test(p.nombre)).map((p) => p.id),
+    plantillaIds: empresa?.numeroCci
+      ? plantillas.filter((p) => /autorizaci[oó]n|cci/i.test(p.nombre)).map((p) => p.id)
+      : [],
   };
 }
 

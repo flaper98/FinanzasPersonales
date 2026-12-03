@@ -86,14 +86,14 @@ export function DocumentosPreview({
                 </button>
               </div>
             </div>
-            {avisos && avisos.length > 0 && (
-              <div className="mt-2 rounded-lg bg-amber-50 text-amber-800 text-xs px-3 py-2 space-y-0.5">
-                {avisos.map((a) => (
-                  <div key={a}>⚠️ {a}</div>
-                ))}
-              </div>
-            )}
           </div>
+          {avisos && avisos.length > 0 && (
+            <div className="mb-4 rounded-lg bg-amber-50 text-amber-800 text-xs px-3 py-2 space-y-1 print:hidden">
+              {avisos.map((a) => (
+                <div key={a}>⚠️ {a}</div>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-6 print:space-y-0">
             {visibles.map((pagina) => (

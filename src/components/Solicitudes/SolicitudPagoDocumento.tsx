@@ -134,7 +134,8 @@ export function SolicitudPagoDocumento({ solicitud: s, empresa }: { solicitud: S
       {s.firma && (
         <div className="mx-auto mt-6 w-72 text-center break-inside-avoid" style={{ fontFamily: SANS }}>
           {empresa.firma ? (
-            <img src={empresa.firma} alt="Firma" className="relative mx-auto -mb-3 h-20 object-contain" />
+            // multiply: el fondo blanco de la imagen (foto o escaneo de la firma) no tapa la línea ni el nombre.
+            <img src={empresa.firma} alt="Firma" className="mx-auto -mb-2 h-20 object-contain mix-blend-multiply" />
           ) : (
             <div className="h-16" />
           )}
