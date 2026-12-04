@@ -14,6 +14,7 @@ import { Modal } from '../common/Modal';
 import { EditorTexto } from '../common/EditorTexto';
 import { CampoCliente } from '../Clientes/CampoCliente';
 import { SelectorColor } from '../Proformas/SelectorDiseno';
+import { DatosBancariosRapidos, type DatosBancarios } from '../Proformas/DatosBancariosRapidos';
 import { SolicitudPagoVista } from './SolicitudPagoVista';
 import { DATOS_EMPRESA_VACIOS } from '../../context/FinanceContext';
 import { totalProforma } from '../../lib/calculations';
@@ -66,6 +67,7 @@ export function SolicitudPagoForm({
   plantillas,
   estiloDe,
   onGuardarEstilo,
+  onGuardarBanco,
   onSubmit,
   onClose,
 }: {
@@ -88,6 +90,8 @@ export function SolicitudPagoForm({
   /** Texto y formato predeterminados de cada empresa. */
   estiloDe: (empresaId: string) => EstiloSolicitud;
   onGuardarEstilo: (empresaId: string, estilo: EstiloSolicitud) => void;
+  /** Guarda en la empresa la cuenta para pagos cargada desde aquí (si no tenía). */
+  onGuardarBanco?: (empresaId: string, datos: DatosBancarios) => void;
   onSubmit: (input: NewSolicitudPagoInput) => void;
   onClose: () => void;
 }) {
@@ -97,6 +101,7 @@ export function SolicitudPagoForm({
   });
   const empresaDe = (id: string) => empresas.find((e) => e.id === id) ?? empresas[0] ?? DATOS_EMPRESA_VACIOS;
   const empresa = empresaDe(empresaId);
+  const tieneBanco = !!(empresa.banco || empresa.numeroCuenta || empresa.numeroCci);
 
   const [fecha, setFecha] = useState(initial?.fecha ?? todayIso());
   const [numero, setNumero] = useState(
@@ -137,6 +142,7 @@ export function SolicitudPagoForm({
   const [fuente, setFuente] = useState<FuenteProforma>(base.fuente);
   const [logo, setLogo] = useState(base.logo);
   const [firma, setFirma] = useState(base.firma);
+  const [datosBancarios, setDatosBancarios] = useState(base.datosBancarios);
   const [plantillaIds, setPlantillaIds] = useState<string[]>(base.plantillaIds);
   const [textosPropios, setTextosPropios] = useState(traeTexto);
   /** Cambia para volver a montar los editores (no controlados) con el texto de otra empresa. */
@@ -157,6 +163,7 @@ export function SolicitudPagoForm({
     setFuente(estilo.fuente);
     setLogo(estilo.logo);
     setFirma(estilo.firma);
+    setDatosBancarios(estilo.datosBancarios);
     setPlantillaIds(estilo.plantillaIds);
     if (!textosPropios) {
       setCuerpo(estilo.cuerpo);
@@ -248,6 +255,7 @@ export function SolicitudPagoForm({
       fuente,
       logo,
       firma,
+      datosBancarios,
       plantillaIds,
       pagada: initial?.pagada ?? false,
     };
@@ -588,7 +596,28 @@ export function SolicitudPagoForm({
               Firma
               {firma && !empresa.firma && <span className="text-xs text-slate-400">(sin imagen: solo la línea)</span>}
             </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={datosBancarios}
+                onChange={(e) => setDatosBancarios(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              />
+              Datos bancarios para el abono
+              {datosBancarios && !tieneBanco && !onGuardarBanco && (
+                <span className="text-xs text-slate-400">(no tiene cuenta cargada)</span>
+              )}
+            </label>
           </div>
+          {datosBancarios && !tieneBanco && onGuardarBanco && empresaId && (
+            <div className="mt-3">
+              <DatosBancariosRapidos
+                key={empresaId}
+                empresa={empresa}
+                onGuardar={(datos) => onGuardarBanco(empresaId, datos)}
+              />
+            </div>
+          )}
         </Seccion>
 
         {plantillas.length > 0 && (
@@ -619,7 +648,7 @@ export function SolicitudPagoForm({
           <span>
             Usar este texto y formato en las próximas solicitudes de <b>{empresa.nombre || 'esta empresa'}</b>
             <span className="block text-xs text-slate-400">
-              Texto, documentos adjuntos, despedida, color, letra y documentos extra.
+              Texto, documentos adjuntos, despedida, color, letra, datos bancarios y documentos extra.
             </span>
           </span>
         </label>

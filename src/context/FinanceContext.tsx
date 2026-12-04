@@ -39,7 +39,7 @@ import {
 } from '../lib/calculations';
 import { currentMonthKey, monthKeyOfIso, nextMonthKey, sortedMonthKeys, todayIso } from '../lib/monthUtils';
 import { normalizarDetalle } from '../lib/text';
-import { COLOR_ACENTO_DEFAULT, OPCIONES_PROFORMA_DEFAULT } from '../lib/proformaDiseno';
+import { CARTA_VACIA, COLOR_ACENTO_DEFAULT, OPCIONES_PROFORMA_DEFAULT, asignarModelosPropios } from '../lib/proformaDiseno';
 import { textoPlanoAHtml } from '../lib/html';
 import { plantillasIniciales } from '../lib/documentos';
 import { clientesDesdeHistorial, registrarCliente } from '../lib/clientes';
@@ -78,7 +78,8 @@ interface FinanceContextValue {
   actualizarProforma: (id: string, input: NewProformaInput) => void;
   eliminarProforma: (id: string) => void;
   agregarEmpresa: (input: DatosEmpresa) => string;
-  actualizarEmpresa: (id: string, input: DatosEmpresa) => void;
+  /** Reemplaza los datos de la empresa con los dados (todos, o solo algunos, ej. la cuenta o el estilo). */
+  actualizarEmpresa: (id: string, input: Partial<DatosEmpresa>) => void;
   eliminarEmpresa: (id: string) => void;
   guardarPlantillaDocumento: (plantilla: PlantillaDocumento) => void;
   eliminarPlantillaDocumento: (id: string) => void;
@@ -196,32 +197,36 @@ function normalizarDetallesEstado(state: FinanceState): FinanceState {
   ).map((e) => ({ ...DATOS_EMPRESA_VACIOS, ...e }));
   const empresaPorDefecto = empresas[0]?.id ?? '';
   const paquetesCotizacion = state.paquetesCotizacion ?? [];
+  // Proformas guardadas antes de que existiera `tipo` (Productos vs. Servicio por horas) se asumen de tipo "productos",
+  // y las anteriores a `diseno`/`opciones` salen con el diseño clásico y todas las secciones visibles (como se veían).
+  const proformas: Proforma[] = (state.proformas ?? []).map((p) => ({
+    ...p,
+    tipo: p.tipo ?? 'productos',
+    diseno: p.diseno ?? 'clasico',
+    fuente: p.fuente ?? 'inter',
+    colorAcento: p.colorAcento ?? COLOR_ACENTO_DEFAULT,
+    introduccion: p.introduccion ?? '',
+    // Las notas eran texto plano antes del editor con formato.
+    nota: textoPlanoAHtml(p.nota ?? ''),
+    opciones: { ...OPCIONES_PROFORMA_DEFAULT, ...p.opciones },
+    empresaId: p.empresaId || empresaPorDefecto,
+    carta: { ...CARTA_VACIA, ...p.carta },
+  }));
   return {
     months,
     tarjetasCredito,
     prestamos: state.prestamos ?? [],
-    // Proformas guardadas antes de que existiera `tipo` (Productos vs. Servicio por horas) se asumen de tipo "productos",
-    // y las anteriores a `diseno`/`opciones` salen con el diseño clásico y todas las secciones visibles (como se veían).
-    proformas: (state.proformas ?? []).map((p) => ({
-      ...p,
-      tipo: p.tipo ?? 'productos',
-      diseno: p.diseno ?? 'clasico',
-      fuente: p.fuente ?? 'inter',
-      colorAcento: p.colorAcento ?? COLOR_ACENTO_DEFAULT,
-      introduccion: p.introduccion ?? '',
-      // Las notas eran texto plano antes del editor con formato.
-      nota: textoPlanoAHtml(p.nota ?? ''),
-      opciones: { ...OPCIONES_PROFORMA_DEFAULT, ...p.opciones },
-      empresaId: p.empresaId || empresaPorDefecto,
-    })),
-    empresas,
+    proformas,
+    // Una sola vez: cada empresa recibe su propio modelo de proforma (antes varias heredaban el mismo de sus proformas viejas).
+    empresas: state.modelosPorEmpresa ? empresas : asignarModelosPropios(empresas, proformas),
+    modelosPorEmpresa: true,
     presupuestosProyecto: state.presupuestosProyecto ?? [],
     // La primera vez se cargan los formatos de declaraciones juradas que pide la Municipalidad de Tahuania (editables).
     plantillasDocumento: state.plantillasDocumento ?? plantillasIniciales(newId),
     paquetesCotizacion,
     // El registro de clientes empieza con los de tus proformas y cotizaciones anteriores.
     clientes: state.clientes ?? clientesDesdeHistorial(state.proformas ?? [], paquetesCotizacion, newId),
-    solicitudesPago: state.solicitudesPago ?? [],
+    solicitudesPago: (state.solicitudesPago ?? []).map((s) => ({ ...s, datosBancarios: s.datosBancarios ?? true })),
   };
 }
 
@@ -572,8 +577,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     return id;
   }
 
-  function actualizarEmpresa(id: string, input: DatosEmpresa) {
-    setState((prev) => ({ ...prev, empresas: prev.empresas.map((e) => (e.id === id ? { ...input, id } : e)) }));
+  function actualizarEmpresa(id: string, input: Partial<DatosEmpresa>) {
+    setState((prev) => ({ ...prev, empresas: prev.empresas.map((e) => (e.id === id ? { ...e, ...input, id } : e)) }));
   }
 
   /** Las proformas de la empresa eliminada no se borran: se muestran con la primera empresa que quede. */

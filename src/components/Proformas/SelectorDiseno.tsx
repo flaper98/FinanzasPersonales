@@ -1,5 +1,5 @@
 import type { DisenoProforma, FuenteProforma } from '../../types';
-import { COLORES_ACENTO, DISENOS_PROFORMA, FUENTES_PROFORMA, fuenteCss } from '../../lib/proformaDiseno';
+import { COLORES_ACENTO, DISENOS_PROFORMA, FUENTES_PROFORMA, fuenteCss, usaColor } from '../../lib/proformaDiseno';
 
 const inputClase =
   'w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500';
@@ -60,6 +60,21 @@ export function MiniaturaDiseno({ diseno, color }: { diseno: DisenoProforma; col
       </div>
     );
   }
+  if (diseno === 'carta') {
+    return (
+      <div className={`${caja} flex flex-col gap-[3px]`}>
+        <div className="mx-auto h-0.5 w-10 bg-slate-300" />
+        <div className="ml-auto h-0.5 w-8 bg-slate-500" />
+        <div className="h-1 w-9 bg-slate-800" />
+        <div className="h-0.5 w-12 bg-slate-500" />
+        <div className="h-0.5 w-10 bg-slate-500" />
+        <div className="grow border border-slate-800">
+          <div className="h-1 border-b border-slate-800" />
+        </div>
+        <div className="mx-auto h-0.5 w-8 border-t border-dotted border-slate-800" />
+      </div>
+    );
+  }
   if (diseno === 'lateral') {
     return (
       <div className={`${caja} flex gap-1.5`}>
@@ -89,6 +104,26 @@ export function MiniaturaDiseno({ diseno, color }: { diseno: DisenoProforma; col
       </div>
     </div>
   );
+}
+
+type EtiquetasDiseno = Partial<Record<DisenoProforma, { texto: string; propio?: boolean }>>;
+
+/** Para cada diseño, de qué empresas es modelo; el de la empresa `propiaId` va resaltado. */
+export function etiquetasDeModelos(
+  modelos: { id: string; nombre: string; diseno: DisenoProforma }[],
+  propiaId: string,
+): EtiquetasDiseno {
+  const etiquetas: EtiquetasDiseno = {};
+  for (const d of DISENOS_PROFORMA) {
+    const duenos = modelos.filter((m) => m.diseno === d.valor);
+    if (duenos.length === 0) continue;
+    const propia = duenos.find((m) => m.id === propiaId);
+    const otras = duenos.filter((m) => m.id !== propiaId).map((m) => m.nombre || 'otra empresa');
+    etiquetas[d.valor] = propia
+      ? { texto: `Modelo de ${[propia.nombre || 'esta empresa', ...otras].join(', ')}`, propio: true }
+      : { texto: `Modelo de ${otras.join(', ')}` };
+  }
+  return etiquetas;
 }
 
 /** Muestras de color de acento, más "+" para elegir cualquier otro. */
@@ -133,6 +168,7 @@ export function SelectorDiseno({
   colorAcento,
   onColorAcento,
   muestra,
+  etiquetas,
 }: {
   diseno: DisenoProforma;
   onDiseno: (d: DisenoProforma) => void;
@@ -142,24 +178,40 @@ export function SelectorDiseno({
   onColorAcento: (c: string) => void;
   /** Texto de ejemplo bajo el selector de letra. */
   muestra: string;
+  /** De qué empresa es modelo cada diseño; `propio` resalta el de la empresa elegida. */
+  etiquetas?: EtiquetasDiseno;
 }) {
   return (
     <>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-2">
-        {DISENOS_PROFORMA.map((d) => (
-          <button
-            type="button"
-            key={d.valor}
-            onClick={() => onDiseno(d.valor)}
-            className={`text-left px-2.5 py-2 rounded-lg border transition ${
-              diseno === d.valor ? 'border-brand-600 ring-2 ring-brand-500 bg-brand-50' : 'border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            <MiniaturaDiseno diseno={d.valor} color={colorAcento} />
-            <div className="text-sm font-medium text-slate-800 mt-2">{d.etiqueta}</div>
-            <div className="text-xs text-slate-500 leading-snug">{d.descripcion}</div>
-          </button>
-        ))}
+        {DISENOS_PROFORMA.map((d) => {
+          const etiqueta = etiquetas?.[d.valor];
+          return (
+            <button
+              type="button"
+              key={d.valor}
+              onClick={() => onDiseno(d.valor)}
+              className={`text-left px-2.5 py-2 rounded-lg border transition ${
+                diseno === d.valor ? 'border-brand-600 ring-2 ring-brand-500 bg-brand-50' : 'border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <MiniaturaDiseno diseno={d.valor} color={colorAcento} />
+              <div className="text-sm font-medium text-slate-800 mt-2">{d.etiqueta}</div>
+              <div className="text-xs text-slate-500 leading-snug">{d.descripcion}</div>
+              {etiqueta && (
+                <div
+                  title={etiqueta.texto}
+                  className={`mt-1.5 truncate text-[11px] leading-tight ${
+                    etiqueta.propio ? 'font-semibold text-brand-700' : 'text-slate-400'
+                  }`}
+                >
+                  {etiqueta.propio ? '★ ' : ''}
+                  {etiqueta.texto}
+                </div>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-2 gap-4 mt-4">
@@ -186,8 +238,10 @@ export function SelectorDiseno({
         </div>
         <div>
           <p className="text-sm font-medium text-slate-700 mb-1">Color</p>
-          {diseno === 'clasico' ? (
-            <p className="text-xs text-slate-400 mt-2">El diseño clásico es siempre en blanco y negro.</p>
+          {!usaColor(diseno) ? (
+            <p className="text-xs text-slate-400 mt-2">
+              El diseño {diseno === 'carta' ? 'carta' : 'clásico'} es siempre en blanco y negro.
+            </p>
           ) : (
             <SelectorColor valor={colorAcento} onChange={onColorAcento} />
           )}

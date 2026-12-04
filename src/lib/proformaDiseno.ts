@@ -1,4 +1,12 @@
-import type { DatosEmpresa, DisenoProforma, EstiloProforma, FuenteProforma, OpcionesProforma, Proforma } from '../types';
+import type {
+  DatosCarta,
+  DatosEmpresa,
+  DisenoProforma,
+  EstiloProforma,
+  FuenteProforma,
+  OpcionesProforma,
+  Proforma,
+} from '../types';
 
 export const OPCIONES_PROFORMA_DEFAULT: OpcionesProforma = {
   logo: true,
@@ -23,10 +31,65 @@ export const DISENOS_PROFORMA: { valor: DisenoProforma; etiqueta: string; descri
   { valor: 'minimalista', etiqueta: 'Minimalista', descripcion: 'Mucho aire, líneas finas' },
   { valor: 'mecanografiado', etiqueta: 'Mecanografiado', descripcion: 'Letra de máquina y TOTAL en recuadro' },
   { valor: 'lateral', etiqueta: 'Lateral', descripcion: 'Barra de color con tus datos' },
+  { valor: 'carta', etiqueta: 'Carta', descripcion: 'Carta a la entidad: asunto, ref. y datos del postor' },
 ];
+
+/** El clásico y la carta van siempre en blanco y negro; los demás usan el color de acento. */
+export function usaColor(diseno: DisenoProforma): boolean {
+  return diseno !== 'clasico' && diseno !== 'carta';
+}
+
+/* ───────────── Diseño Carta (carta de cotización a una entidad) ───────────── */
+
+export const CARTA_VACIA: DatosCarta = { nombreAnio: '', lugar: '', asunto: '', referencia: '', plazo: '', igv: '' };
+
+/** Nombre oficial de cada año en el Perú, para la primera línea de la carta (se puede cambiar en cada una). */
+export const NOMBRES_DE_ANIO: Record<number, string> = {
+  2026: 'Año de la Esperanza y el Fortalecimiento de la Democracia',
+};
+
+export const INTRODUCCION_CARTA =
+  '<p style="text-align:justify">Por medio de la presente me dirijo a Ud. para saludarlo cordialmente y a la vez hacerle llegar la Propuesta Económica para el “{{OBJETO}}”, el cual se describe en el siguiente cuadro:</p>';
+
+export const NOTA_CARTA =
+  '<p>*Mi representada cumple con el perfil y/o requisitos solicitados en los términos de referencia para realizar el servicio.</p>';
+
+/** Datos que se pueden insertar en la presentación y las notas de una proforma con "+ Dato". */
+export const VARIABLES_PROFORMA: { clave: string; descripcion: string }[] = [
+  { clave: 'OBJETO', descripcion: 'Lo que cotizas (primera línea del primer ítem)' },
+  { clave: 'ENTIDAD', descripcion: 'Cliente' },
+  { clave: 'MONTO', descripcion: 'Total (S/ 10,882.15)' },
+];
+
+/**
+ * Lugar, año, asunto, plazo e IGV con que arranca la carta de una proforma nueva: los de la última carta de
+ * esa empresa (la referencia no, porque cambia en cada cotización). El nombre del año, el de la última carta
+ * del mismo año o el oficial.
+ */
+export function cartaSugerida(empresaId: string, proformas: Proforma[], fecha: string): DatosCarta {
+  const anio = Number(fecha.slice(0, 4));
+  const conCarta = proformas.filter((p) => p.carta && (p.carta.lugar || p.carta.asunto || p.carta.nombreAnio));
+  const propia = [...conCarta].reverse().find((p) => p.empresaId === empresaId)?.carta;
+  const nombreAnio =
+    [...conCarta].reverse().find((p) => Number(p.fecha.slice(0, 4)) === anio && p.carta.nombreAnio)?.carta.nombreAnio ??
+    NOMBRES_DE_ANIO[anio] ??
+    '';
+  return {
+    nombreAnio,
+    lugar: propia?.lugar ?? '',
+    asunto: propia?.asunto || 'COTIZACIÓN DE SERVICIO',
+    referencia: '',
+    plazo: propia?.plazo ?? '',
+    igv: propia?.igv ?? '',
+  };
+}
 
 export function nombreDiseno(diseno: DisenoProforma): string {
   return DISENOS_PROFORMA.find((d) => d.valor === diseno)?.etiqueta ?? diseno;
+}
+
+export function descripcionDiseno(diseno: DisenoProforma): string {
+  return DISENOS_PROFORMA.find((d) => d.valor === diseno)?.descripcion ?? '';
 }
 
 export const FUENTES_PROFORMA: { valor: FuenteProforma; etiqueta: string; css: string }[] = [
@@ -40,6 +103,10 @@ export const FUENTES_PROFORMA: { valor: FuenteProforma; etiqueta: string; css: s
 
 export function fuenteCss(fuente: FuenteProforma): string {
   return (FUENTES_PROFORMA.find((f) => f.valor === fuente) ?? FUENTES_PROFORMA[0]).css;
+}
+
+export function etiquetaFuente(fuente: FuenteProforma): string {
+  return (FUENTES_PROFORMA.find((f) => f.valor === fuente) ?? FUENTES_PROFORMA[0]).etiqueta;
 }
 
 export const COLORES_ACENTO: { valor: string; etiqueta: string }[] = [
@@ -122,28 +189,87 @@ function ultimaProformaDe(empresaId: string, proformas: Proforma[]): Proforma | 
   return undefined;
 }
 
+/** Igual aspecto a simple vista: mismo diseño, letra y color (el clásico no tiene color). */
+export function mismoAspecto(
+  a: Pick<EstiloProforma, 'diseno' | 'fuente' | 'colorAcento'>,
+  b: Pick<EstiloProforma, 'diseno' | 'fuente' | 'colorAcento'>,
+): boolean {
+  return a.diseno === b.diseno && a.fuente === b.fuente && (!usaColor(a.diseno) || a.colorAcento === b.colorAcento);
+}
+
+/** De `opciones`, la primera de las que menos veces aparecen en `usadas`. */
+function menosUsada<T>(opciones: T[], usadas: T[]): T {
+  const veces = (o: T) => usadas.filter((u) => u === o).length;
+  return opciones.reduce((mejor, o) => (veces(o) < veces(mejor) ? o : mejor), opciones[0]);
+}
+
 /**
- * Con qué aspecto arranca una proforma nueva de una empresa:
- * 1. el que guardaste como predeterminado de esa empresa;
- * 2. si no hay, el de su última proforma;
- * 3. si la empresa todavía no tiene proformas, un diseño y un color que no use ninguna otra
- *    de tus empresas (así cada remitente sale distinto), con los textos de tu última proforma.
+ * El modelo de una empresa sin repetir el diseño de las demás (`usados`): conserva el suyo (el guardado o,
+ * si no tiene, el de su última proforma) cuando ninguna otra lo usa; si no, recibe un diseño y un color libres,
+ * manteniendo su letra, secciones y textos. Sin nada previo, toma los textos de tu última proforma.
+ */
+function modeloSinRepetir(
+  empresaId: string,
+  guardado: EstiloProforma | null,
+  usados: EstiloProforma[],
+  proformas: Proforma[],
+): EstiloProforma {
+  const propia = ultimaProformaDe(empresaId, proformas);
+  const previo = guardado ? estiloDeProforma(guardado) : propia ? estiloDeProforma(propia) : null;
+  if (previo && !usados.some((u) => u.diseno === previo.diseno)) return previo;
+
+  const ultima = proformas[proformas.length - 1];
+  const base = previo ?? (ultima ? estiloDeProforma(ultima) : ESTILO_PROFORMA_DEFAULT);
+  const diseno = menosUsada(
+    DISENOS_PROFORMA.map((d) => d.valor),
+    usados.map((u) => u.diseno),
+  );
+  const coloresUsados = usados.filter((u) => usaColor(u.diseno)).map((u) => u.colorAcento);
+  const colorAcento = coloresUsados.includes(base.colorAcento)
+    ? menosUsada(
+        COLORES_ACENTO.map((c) => c.valor),
+        coloresUsados,
+      )
+    : base.colorAcento;
+  return { ...base, diseno, colorAcento, ...textosPara(diseno, base) };
+}
+
+/**
+ * Presentación y notas con que arranca una proforma de `diseno`: las del modelo si es del mismo tipo (carta u
+ * otro diseño); si no, las estándar de ese tipo (la carta lleva su propio saludo y la nota del perfil).
+ */
+export function textosPara(diseno: DisenoProforma, modelo: EstiloProforma): Pick<EstiloProforma, 'introduccion' | 'nota'> {
+  const esCarta = diseno === 'carta';
+  if (esCarta === (modelo.diseno === 'carta')) return { introduccion: modelo.introduccion, nota: modelo.nota };
+  return esCarta ? { introduccion: INTRODUCCION_CARTA, nota: NOTA_CARTA } : { introduccion: INTRODUCCION_DEFAULT, nota: '' };
+}
+
+/**
+ * Le da a cada empresa su propio modelo de proforma, guardado en `estiloProforma`. En el orden en que las
+ * registraste, la que tiene un diseño que ninguna anterior usa lo conserva; la que repite uno recibe otro
+ * libre (con más empresas que diseños, el menos usado y otro color).
+ */
+export function asignarModelosPropios(empresas: DatosEmpresa[], proformas: Proforma[]): DatosEmpresa[] {
+  const usados: EstiloProforma[] = [];
+  return empresas.map((e) => {
+    const modelo = modeloSinRepetir(e.id, e.estiloProforma, usados, proformas);
+    usados.push(modelo);
+    return { ...e, estiloProforma: modelo };
+  });
+}
+
+/**
+ * El modelo de proforma de una empresa (con qué aspecto, secciones y textos arranca cada proforma nueva):
+ * el que tiene guardado o, para una empresa nueva, uno con un diseño que no use ninguna otra de tus empresas.
  */
 export function estiloPredeterminado(empresaId: string, empresas: DatosEmpresa[], proformas: Proforma[]): EstiloProforma {
   const empresa = empresas.find((e) => e.id === empresaId);
   if (empresa?.estiloProforma) return estiloDeProforma(empresa.estiloProforma);
-  const propia = ultimaProformaDe(empresaId, proformas);
-  if (propia) return estiloDeProforma(propia);
-
   const usados = empresas
     .filter((e) => e.id !== empresaId)
     .map((e) => e.estiloProforma ?? ultimaProformaDe(e.id, proformas))
     .filter((e): e is EstiloProforma => !!e);
-  const diseno = (DISENOS_PROFORMA.find((d) => !usados.some((u) => u.diseno === d.valor)) ?? DISENOS_PROFORMA[0]).valor;
-  const colorAcento = (COLORES_ACENTO.find((c) => !usados.some((u) => u.colorAcento === c.valor)) ?? COLORES_ACENTO[0]).valor;
-  const ultima = proformas[proformas.length - 1];
-  const base = ultima ? estiloDeProforma(ultima) : ESTILO_PROFORMA_DEFAULT;
-  return { ...base, diseno, colorAcento };
+  return modeloSinRepetir(empresaId, null, usados, proformas);
 }
 
 /** Proforma de muestra para ver cómo queda un diseño antes de usarlo. */
@@ -155,6 +281,14 @@ export function proformaDeEjemplo(estilo: EstiloProforma, empresaId: string, fec
     fecha,
     validezDias: 15,
     tipo: 'productos',
+    carta: {
+      nombreAnio: NOMBRES_DE_ANIO[Number(fecha.slice(0, 4))] ?? '',
+      lugar: 'Pucallpa',
+      asunto: 'COTIZACIÓN DE SERVICIO',
+      referencia: 'Solicitud de cotización N° 0001-' + fecha.slice(0, 4),
+      plazo: '5 días calendarios',
+      igv: '',
+    },
     clienteNombre: 'Municipalidad Distrital de Ejemplo',
     clienteRuc: '20123456789',
     clienteContacto: 'Juan Pérez',

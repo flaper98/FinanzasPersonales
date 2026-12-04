@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type {
   Cliente,
+  DatosCarta,
   DatosEmpresa,
   DisenoProforma,
   EstiloProforma,
@@ -17,10 +18,22 @@ import { totalItemProforma, totalProforma } from '../../lib/calculations';
 import { newId } from '../../lib/id';
 import { todayIso } from '../../lib/monthUtils';
 import { htmlVacio, sanitizarHtml } from '../../lib/html';
-import { OPCIONES_PROFORMA_ETIQUETAS, estiloDeProforma, fuenteCss, nombreDiseno } from '../../lib/proformaDiseno';
+import {
+  CARTA_VACIA,
+  OPCIONES_PROFORMA_ETIQUETAS,
+  VARIABLES_PROFORMA,
+  descripcionDiseno,
+  estiloDeProforma,
+  etiquetaFuente,
+  fuenteCss,
+  mismoAspecto,
+  nombreDiseno,
+  textosPara,
+} from '../../lib/proformaDiseno';
 import { ProformaPreview } from './ProformaPreview';
-import { SelectorDiseno } from './SelectorDiseno';
+import { MiniaturaDiseno, SelectorDiseno, etiquetasDeModelos } from './SelectorDiseno';
 import { CampoCliente } from '../Clientes/CampoCliente';
+import { DatosBancariosRapidos, type DatosBancarios } from './DatosBancariosRapidos';
 import { DATOS_EMPRESA_VACIOS } from '../../context/FinanceContext';
 
 const inputClase =
@@ -77,6 +90,8 @@ export function ProformaForm({
   empresaInicial,
   estiloDe,
   onGuardarEstilo,
+  onGuardarBanco,
+  cartaDe,
   empresas,
   clientes,
   onSubmit,
@@ -91,6 +106,10 @@ export function ProformaForm({
   estiloDe: (empresaId: string) => EstiloProforma;
   /** Guarda el aspecto actual como predeterminado de la empresa (check al pie del diseño). */
   onGuardarEstilo?: (empresaId: string, estilo: EstiloProforma) => void;
+  /** Guarda en la empresa la cuenta para pagos cargada desde aquí (si no tenía). */
+  onGuardarBanco?: (empresaId: string, datos: DatosBancarios) => void;
+  /** Lugar, año, asunto, plazo e IGV sugeridos para el diseño Carta (los de la última carta de esa empresa). */
+  cartaDe?: (empresaId: string, fecha: string) => DatosCarta;
   /** Empresas registradas, para elegir la emisora. */
   empresas: DatosEmpresa[];
   /** Registro de clientes: al elegir uno se completan RUC, contacto y cargo. */
@@ -106,13 +125,14 @@ export function ProformaForm({
   });
   const empresa = empresas.find((e) => e.id === empresaId) ?? empresas[0] ?? DATOS_EMPRESA_VACIOS;
   // Aviso junto a un check cuyo contenido no está cargado en la empresa elegida (ej. firma sin imagen).
+  const tieneBanco = !!(empresa.banco || empresa.numeroCuenta || empresa.numeroCci);
+  const cargaBancoAqui = !!onGuardarBanco && !!empresaId;
   const avisos: Partial<Record<keyof OpcionesProforma, string>> = {
     logo: empresa.logo ? undefined : `${empresa.nombre || 'Esta empresa'} no tiene logo cargado.`,
     firma: empresa.firma ? undefined : 'Sin imagen de firma: saldrá solo la línea para firmar.',
-    datosBancarios:
-      empresa.banco || empresa.numeroCuenta || empresa.numeroCci
-        ? undefined
-        : `${empresa.nombre || 'Esta empresa'} no tiene datos bancarios.`,
+    datosBancarios: tieneBanco
+      ? undefined
+      : `${empresa.nombre || 'Esta empresa'} no tiene datos bancarios${cargaBancoAqui ? ': cárgalos abajo.' : '.'}`,
   };
   const [numero, setNumero] = useState(initial?.numero ?? numeroSugerido);
   const [fecha, setFecha] = useState(initial?.fecha ?? todayIso());
@@ -135,20 +155,53 @@ export function ProformaForm({
   const [previsualizando, setPrevisualizando] = useState(false);
   // Los textos que ya escribiste (o los de la proforma que editas) no se pisan al cambiar de empresa.
   const [textosPropios, setTextosPropios] = useState(!!initial);
+  // Datos del diseño Carta: los de la proforma (editada o duplicada) o los sugeridos para su empresa.
+  const [carta, setCarta] = useState<DatosCarta>(() => {
+    const propia = initial?.carta;
+    if (propia && Object.values(propia).some(Boolean)) return propia;
+    return cartaDe?.(empresaId, initial?.fecha ?? todayIso()) ?? CARTA_VACIA;
+  });
+  const esCarta = diseno === 'carta';
   // Los editores de texto no son controlados: cambiar esta clave los vuelve a montar con el texto nuevo.
   const [versionTextos, setVersionTextos] = useState(0);
   const [guardarComoPredeterminado, setGuardarComoPredeterminado] = useState(false);
-  const predeterminado = empresa.estiloProforma;
-  const esElPredeterminado =
-    !!predeterminado &&
-    predeterminado.diseno === diseno &&
-    predeterminado.fuente === fuente &&
-    (diseno === 'clasico' || predeterminado.colorAcento === colorAcento);
+  const [eligiendoDiseno, setEligiendoDiseno] = useState(false);
+  // Cada empresa tiene su propio modelo de proforma; esta proforma puede usarlo o cambiarlo solo para ella.
+  const nombreEmpresa = empresa.nombre || 'esta empresa';
+  const modelo = estiloDe(empresaId);
+  const usaElModelo = mismoAspecto({ diseno, fuente, colorAcento }, modelo);
+  const modelos = empresas.map((e) => ({ id: e.id, nombre: e.nombre, diseno: estiloDe(e.id).diseno }));
+  const otrasConEseDiseno = modelos.filter((m) => m.id !== empresaId && m.diseno === diseno).map((m) => m.nombre);
+
+  /** Cambia el diseño; si no tocaste los textos, la carta y los demás diseños traen cada uno su presentación y nota. */
+  function elegirDiseno(nuevo: DisenoProforma) {
+    setDiseno(nuevo);
+    if (textosPropios) return;
+    const textos = textosPara(nuevo, modelo);
+    setIntroduccion(textos.introduccion);
+    setNota(textos.nota);
+    setVersionTextos((v) => v + 1);
+  }
+
+  function usarModelo() {
+    elegirDiseno(modelo.diseno);
+    setFuente(modelo.fuente);
+    setColorAcento(modelo.colorAcento);
+  }
+
+  function cambiarCarta(cambios: Partial<DatosCarta>) {
+    setCarta((prev) => ({ ...prev, ...cambios }));
+  }
 
   /** Al cambiar la empresa emisora, la proforma toma el diseño (y, si no los tocaste, los textos) de esa empresa. */
   function cambiarEmpresa(id: string) {
     setEmpresaId(id);
     const estilo = estiloDe(id);
+    // Lugar, plazo e IGV de la carta son de cada empresa; el asunto y la referencia, de esta cotización.
+    if (!initial && cartaDe) {
+      const sugerida = cartaDe(id, fecha);
+      setCarta((prev) => ({ ...sugerida, asunto: prev.asunto || sugerida.asunto, referencia: prev.referencia }));
+    }
     setDiseno(estilo.diseno);
     setFuente(estilo.fuente);
     setColorAcento(estilo.colorAcento);
@@ -186,7 +239,7 @@ export function ProformaForm({
       clienteCargo: clienteCargo.trim(),
       items: items
         .filter((it) => it.descripcion.trim() !== '')
-        .map((it) => ({ ...it, descripcion: it.descripcion.trim() })),
+        .map((it) => ({ ...it, descripcion: it.descripcion.trim(), unidad: it.unidad?.trim() || undefined })),
       empresaId,
       introduccion: textoLimpio(introduccion),
       nota: textoLimpio(nota),
@@ -194,6 +247,14 @@ export function ProformaForm({
       fuente,
       colorAcento,
       opciones,
+      carta: {
+        nombreAnio: carta.nombreAnio.trim(),
+        lugar: carta.lugar.trim(),
+        asunto: carta.asunto.trim(),
+        referencia: carta.referencia.trim(),
+        plazo: carta.plazo.trim(),
+        igv: carta.igv,
+      },
     };
   }
 
@@ -232,7 +293,11 @@ export function ProformaForm({
               placeholder="041-2026"
               className={inputClase}
             />
-            <p className="text-xs text-slate-400 mt-1">Correlativo-año. Se sugiere solo el siguiente disponible.</p>
+            <p className="text-xs text-slate-400 mt-1">
+              {esCarta
+                ? 'Sale como "CARTA N°". Escríbelo como lo numeras (ej. 00004-2026-SGA/FRB).'
+                : 'Correlativo-año. Se sugiere solo el siguiente disponible.'}
+            </p>
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Fecha</label>
@@ -325,9 +390,89 @@ export function ProformaForm({
           </div>
         </div>
 
+        {esCarta && (
+          <div className="border-t border-slate-100 pt-4">
+            <p className="text-sm font-medium text-slate-700">Datos de la carta</p>
+            <p className="text-xs text-slate-400 mt-0.5 mb-2">
+              Los usa el diseño Carta. Lugar, plazo e IGV se repiten en las próximas cartas de {nombreEmpresa}.
+            </p>
+            <div className="grid grid-cols-[15rem_1fr] gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Lugar</label>
+                <input
+                  value={carta.lugar}
+                  onChange={(e) => cambiarCarta({ lugar: e.target.value })}
+                  placeholder="Pucallpa"
+                  className={inputClase}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Nombre del año (va arriba, entre comillas)</label>
+                <input
+                  value={carta.nombreAnio}
+                  onChange={(e) => cambiarCarta({ nombreAnio: e.target.value })}
+                  placeholder="Año de la Esperanza y el Fortalecimiento de la Democracia"
+                  className={inputClase}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-[15rem_1fr] gap-3 mt-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Asunto</label>
+                <input
+                  value={carta.asunto}
+                  onChange={(e) => cambiarCarta({ asunto: e.target.value })}
+                  placeholder="COTIZACIÓN DE SERVICIO"
+                  list="asuntos-carta"
+                  className={inputClase}
+                />
+                <datalist id="asuntos-carta">
+                  <option value="COTIZACIÓN DE SERVICIO" />
+                  <option value="COTIZACIÓN DE BIENES" />
+                  <option value="PROPUESTA ECONÓMICA" />
+                </datalist>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Referencia (REF.)</label>
+                <input
+                  value={carta.referencia}
+                  onChange={(e) => cambiarCarta({ referencia: e.target.value })}
+                  placeholder="Solicitud de cotización N°03494-2026-GAF-GM-MDT"
+                  className={inputClase}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-[15rem_1fr] gap-3 mt-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">
+                  {/bien|producto|adquisici|compra/i.test(carta.asunto) ? 'Plazo de entrega' : 'Plazo de ejecución'}
+                </label>
+                <input
+                  value={carta.plazo}
+                  onChange={(e) => cambiarCarta({ plazo: e.target.value })}
+                  placeholder="5 días calendarios"
+                  className={inputClase}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">IGV, después del monto en letras</label>
+                <select
+                  value={carta.igv}
+                  onChange={(e) => cambiarCarta({ igv: e.target.value as DatosCarta['igv'] })}
+                  className={inputClase}
+                >
+                  <option value="">No decir nada</option>
+                  <option value="sin">"…soles, sin IGV."</option>
+                  <option value="incluido">"…soles, incluido IGV."</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
         <SeccionTexto
           titulo="Texto de presentación"
-          ayuda="Va antes de los ítems. Ej.: saludo y motivo de la proforma."
+          ayuda="Va antes de los ítems. Los datos entre llaves, como {{OBJETO}} (tu primer ítem), se completan solos: insértalos con &quot;+ Dato&quot;."
           activo={opciones.introduccion}
           onActivo={(v) => setOpciones((prev) => ({ ...prev, introduccion: v }))}
         >
@@ -340,6 +485,7 @@ export function ProformaForm({
             }}
             fuente={fuenteCss(fuente)}
             placeholder="De nuestra consideración: Por medio de la presente…"
+            variables={VARIABLES_PROFORMA}
           />
         </SeccionTexto>
 
@@ -372,6 +518,18 @@ export function ProformaForm({
                   className={`${inputClase} w-full resize-y`}
                 />
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  {esCarta && (
+                    <label className="flex items-center gap-1.5 text-xs text-slate-500">
+                      Unidad
+                      <input
+                        value={item.unidad ?? ''}
+                        onChange={(e) => actualizarItem(item.id, { unidad: e.target.value })}
+                        placeholder={/^servicio/i.test(item.descripcion.trim()) ? 'SERVICIO' : esServicio ? 'HORAS' : 'UNIDAD'}
+                        list="unidades-carta"
+                        className={`${inputClase} !w-28`}
+                      />
+                    </label>
+                  )}
                   <label className="flex items-center gap-1.5 text-xs text-slate-500">
                     {esServicio ? 'Horas' : 'Cant.'}
                     <input
@@ -380,7 +538,7 @@ export function ProformaForm({
                       step={esServicio ? '0.5' : '1'}
                       value={item.cantidad}
                       onChange={(e) => actualizarItem(item.id, { cantidad: parseFloat(e.target.value) || 0 })}
-                      className={`${inputClase} w-16`}
+                      className={`${inputClase} !w-16`}
                     />
                   </label>
                   <label className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -391,7 +549,7 @@ export function ProformaForm({
                       step="0.01"
                       value={item.precioUnitario}
                       onChange={(e) => actualizarItem(item.id, { precioUnitario: parseFloat(e.target.value) || 0 })}
-                      className={`${inputClase} w-24`}
+                      className={`${inputClase} !w-24`}
                     />
                   </label>
                   <div className="ml-auto text-sm font-medium text-slate-700 whitespace-nowrap">
@@ -409,6 +567,13 @@ export function ProformaForm({
               </div>
             ))}
           </div>
+          {esCarta && (
+            <datalist id="unidades-carta">
+              {['SERVICIO', 'UNIDAD', 'GLOBAL', 'METRO', 'M2', 'M3', 'KILOGRAMO', 'CAJA', 'HORAS', 'MES'].map((u) => (
+                <option key={u} value={u} />
+              ))}
+            </datalist>
+          )}
           <div className="flex justify-end items-center gap-3 mt-2 text-sm">
             {esServicio && (
               <span className="text-slate-500">
@@ -434,27 +599,67 @@ export function ProformaForm({
             }}
             fuente={fuenteCss(fuente)}
             placeholder="Ej.: Tiempo de entrega 5 días hábiles. Garantía de 12 meses. Precios incluyen IGV."
+            variables={VARIABLES_PROFORMA}
           />
         </SeccionTexto>
 
         <div className="border-t border-slate-100 pt-4">
-          <div className="flex items-baseline justify-between gap-3 mb-2">
-            <p className="text-sm font-medium text-slate-700">Diseño del PDF</p>
-            {predeterminado && (
-              <p className="text-xs text-slate-400 text-right">
-                Predeterminado de {empresa.nombre || 'esta empresa'}: <b>{nombreDiseno(predeterminado.diseno)}</b>
-              </p>
-            )}
+          <p className="text-sm font-medium text-slate-700 mb-2">Diseño del PDF</p>
+          <div
+            className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 ${
+              usaElModelo ? 'border-brand-200 bg-brand-50/60' : 'border-amber-200 bg-amber-50'
+            }`}
+          >
+            <div className="w-28 shrink-0">
+              <MiniaturaDiseno diseno={diseno} color={colorAcento} />
+            </div>
+            <div className="min-w-0 flex-1">
+              {usaElModelo ? (
+                <>
+                  <p className="text-sm font-medium text-slate-800">
+                    Modelo de {nombreEmpresa}: {nombreDiseno(diseno)}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {descripcionDiseno(diseno)} · letra {etiquetaFuente(fuente)}. Todas las proformas de {nombreEmpresa}{' '}
+                    salen con este modelo; cada empresa tiene el suyo.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-medium text-slate-800">Esta proforma: {nombreDiseno(diseno)}</p>
+                  <p className="text-xs text-amber-700 mt-0.5">
+                    {modelo.diseno === diseno
+                      ? `Es el diseño de ${nombreEmpresa}, pero con otra letra o color.`
+                      : `No es el modelo de ${nombreEmpresa}, que es ${nombreDiseno(modelo.diseno)}.`}
+                  </p>
+                  <button type="button" onClick={usarModelo} className="mt-1 text-xs font-medium text-brand-600 hover:underline">
+                    ↺ Usar el modelo de {nombreEmpresa}
+                  </button>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setEligiendoDiseno((v) => !v)}
+              className="shrink-0 self-start px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+            >
+              {eligiendoDiseno ? 'Ocultar diseños' : 'Cambiar diseño'}
+            </button>
           </div>
-          <SelectorDiseno
-            diseno={diseno}
-            onDiseno={setDiseno}
-            fuente={fuente}
-            onFuente={setFuente}
-            colorAcento={colorAcento}
-            onColorAcento={setColorAcento}
-            muestra={`Proforma N.° ${numero || '001-2026'} · S/ 5,500.00`}
-          />
+          {eligiendoDiseno && (
+            <div className="mt-3">
+              <SelectorDiseno
+                diseno={diseno}
+                onDiseno={elegirDiseno}
+                fuente={fuente}
+                onFuente={setFuente}
+                colorAcento={colorAcento}
+                onColorAcento={setColorAcento}
+                muestra={`Proforma N.° ${numero || '001-2026'} · S/ 5,500.00`}
+                etiquetas={etiquetasDeModelos(modelos, empresaId)}
+              />
+            </div>
+          )}
 
           <p className="text-sm font-medium text-slate-700 mt-4 mb-2">Qué incluir en la proforma</p>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2">
@@ -475,6 +680,15 @@ export function ProformaForm({
               </label>
             ))}
           </div>
+          {opciones.datosBancarios && !tieneBanco && cargaBancoAqui && (
+            <div className="mt-3">
+              <DatosBancariosRapidos
+                key={empresaId}
+                empresa={empresa}
+                onGuardar={(datos) => onGuardarBanco?.(empresaId, datos)}
+              />
+            </div>
+          )}
 
           {onGuardarEstilo && empresaId && (
             <label className="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700 cursor-pointer">
@@ -485,12 +699,18 @@ export function ProformaForm({
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
               />
               <span>
-                Usar este diseño como predeterminado de <b>{empresa.nombre || 'esta empresa'}</b>
+                Guardar como modelo de <b>{nombreEmpresa}</b>
                 <span className="block text-xs text-slate-500">
-                  {esElPredeterminado
-                    ? 'Ya es su diseño; al marcarlo también se guardan las secciones y los textos de esta proforma.'
-                    : `Las próximas proformas de ${empresa.nombre || 'esta empresa'} arrancarán con este diseño, sus secciones y sus textos.`}
+                  {usaElModelo
+                    ? `Ya es su diseño; al marcarlo, las próximas proformas de ${nombreEmpresa} también arrancarán con las secciones y los textos de esta.`
+                    : `Las próximas proformas de ${nombreEmpresa} saldrán con ${nombreDiseno(diseno)} (en vez de ${nombreDiseno(modelo.diseno)}), con estas secciones y textos.`}
                 </span>
+                {guardarComoPredeterminado && !usaElModelo && otrasConEseDiseno.length > 0 && (
+                  <span className="block text-xs text-amber-700">
+                    {otrasConEseDiseno.join(', ')} también usa {nombreDiseno(diseno)}: sus proformas ya no se distinguirían a
+                    simple vista.
+                  </span>
+                )}
               </span>
             </label>
           )}

@@ -4,6 +4,7 @@ import { estiloPredeterminado, nombreDiseno } from '../../lib/proformaDiseno';
 import type { DatosEmpresa, Proforma } from '../../types';
 import { Modal } from '../common/Modal';
 import { DatosEmpresaForm } from './DatosEmpresaForm';
+import { MiniaturaDiseno } from './SelectorDiseno';
 
 /** Lista de las empresas desde las que emites proformas, con alta, edición y baja. */
 export function EmpresasModal({
@@ -37,7 +38,7 @@ export function EmpresasModal({
     <Modal title="Mis empresas" onClose={onClose} maxWidth="max-w-xl">
       <p className="text-xs text-slate-400 mb-3">
         Al crear una proforma eliges desde qué empresa la emites: su nombre, RUC, logo, cuenta bancaria y firma salen en
-        el documento, con el diseño propio de esa empresa.
+        el documento, con el modelo de proforma propio de esa empresa (a la derecha de cada una).
       </p>
 
       {empresas.length === 0 ? (
@@ -46,6 +47,7 @@ export function EmpresasModal({
         <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
           {empresas.map((e) => {
             const usadas = proformas.filter((p) => p.empresaId === e.id).length;
+            const modelo = estiloDe(e.id);
             return (
               <li key={e.id} className="flex items-center gap-3 px-3 py-2.5">
                 <div className="w-12 h-10 shrink-0 rounded bg-slate-50 border border-slate-200 grid place-items-center overflow-hidden">
@@ -58,10 +60,18 @@ export function EmpresasModal({
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-slate-800 truncate">{e.nombre || 'Sin nombre'}</div>
                   <div className="text-xs text-slate-500">
-                    {e.ruc ? `RUC ${e.ruc}` : 'Sin RUC'} · {usadas} proforma{usadas === 1 ? '' : 's'} · Diseño{' '}
-                    {nombreDiseno(estiloDe(e.id).diseno)}
+                    {e.ruc ? `RUC ${e.ruc}` : 'Sin RUC'} · {usadas} proforma{usadas === 1 ? '' : 's'}
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setEditando(e)}
+                  title="Modelo de proforma de esta empresa (se cambia en Editar)"
+                  className="w-24 shrink-0 text-center"
+                >
+                  <MiniaturaDiseno diseno={modelo.diseno} color={modelo.colorAcento} />
+                  <div className="mt-0.5 text-[11px] font-medium text-slate-600">{nombreDiseno(modelo.diseno)}</div>
+                </button>
                 <button onClick={() => setEditando(e)} className="text-brand-600 hover:underline text-xs font-medium">
                   Editar
                 </button>

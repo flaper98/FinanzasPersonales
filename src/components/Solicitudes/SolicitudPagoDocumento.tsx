@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import type { DatosEmpresa, SolicitudPago } from '../../types';
 import { aplicarVariables } from '../../lib/documentos';
 import { fuenteCss, tinte } from '../../lib/proformaDiseno';
@@ -30,6 +30,17 @@ export function SolicitudPagoDocumento({ solicitud: s, empresa }: { solicitud: S
   const identificacion = [empresa.dni && `DNI N° ${empresa.dni}`, empresa.ruc && `RUC N° ${empresa.ruc}`]
     .filter(Boolean)
     .join(' · ');
+  // Titular, banco, cuenta y CCI. Si no hay ningún dato bancario, banco y CCI salen resaltados para completarlos;
+  // si hay alguno, solo se muestran los que existen (hay quien tiene CCI pero no número de cuenta, o al revés).
+  const tieneBanco = !!(empresa.banco || empresa.numeroCuenta || empresa.numeroCci);
+  const filasBanco = (
+    [
+      ['Titular', [empresa.nombre, empresa.ruc && `RUC ${empresa.ruc}`].filter(Boolean).join(' · '), 'TITULAR'],
+      ['Banco', empresa.banco, 'BANCO'],
+      ['N.° de cuenta', empresa.numeroCuenta, 'CUENTA'],
+      ['CCI', empresa.numeroCci, 'CCI'],
+    ] as [string, string, string][]
+  ).filter(([, valor, clave]) => valor || (!tieneBanco && (clave === 'BANCO' || clave === 'CCI')));
   const colores = {
     '--ac': s.colorAcento,
     '--ac-suave': tinte(s.colorAcento, 0.06),
@@ -106,6 +117,22 @@ export function SolicitudPagoDocumento({ solicitud: s, empresa }: { solicitud: S
         className="mt-5 texto-rico text-[11.5px] leading-[1.7]"
         dangerouslySetInnerHTML={{ __html: aplicarVariables(s.cuerpo, valores) }}
       />
+
+      {s.datosBancarios && (
+        <div className="mt-4 mb-4 text-[11.5px] leading-[1.7] break-inside-avoid">
+          <p>Para el abono, mis datos bancarios son los siguientes:</p>
+          <div className="mt-2 grid grid-cols-[6.25rem_1fr] gap-x-3 gap-y-1 border border-slate-200 border-l-[3px] border-l-[var(--ac)] bg-[var(--ac-suave)] px-4 py-3 text-[11px] leading-[1.55]">
+            {filasBanco.map(([rotulo, valor, clave]) => (
+              <Fragment key={rotulo}>
+                <Rotulo>{rotulo}</Rotulo>
+                <div className="lining-nums tabular-nums">
+                  {valor || <span style={{ background: '#fde68a', color: '#92400e', padding: '0 2px' }}>[{clave}]</span>}
+                </div>
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      )}
 
       {adjuntos.length > 0 && (
         <div className="mt-[0.6em] text-[11.5px] leading-[1.7] break-inside-avoid">

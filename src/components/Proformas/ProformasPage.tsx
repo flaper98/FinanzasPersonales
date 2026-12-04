@@ -3,11 +3,12 @@ import { useFinance } from '../../context/FinanceContext';
 import { siguienteNumeroProforma, totalProforma } from '../../lib/calculations';
 import { formatIsoDate, monthKeyOfIso, monthLabel, todayIso } from '../../lib/monthUtils';
 import { newId } from '../../lib/id';
-import { estiloPredeterminado } from '../../lib/proformaDiseno';
+import { cartaSugerida, estiloPredeterminado, textosPara } from '../../lib/proformaDiseno';
 import { solicitudDesdeProforma } from '../../lib/solicitudPago';
-import type { DatosEmpresa, EstiloProforma, NewSolicitudPagoInput, Proforma, SolicitudPago } from '../../types';
+import type { DatosCarta, DatosEmpresa, EstiloProforma, NewSolicitudPagoInput, Proforma, SolicitudPago } from '../../types';
 import { DATOS_EMPRESA_VACIOS } from '../../context/FinanceContext';
 import { EmpresasModal } from './EmpresasModal';
+import type { DatosBancarios } from './DatosBancariosRapidos';
 import { ProformaForm } from './ProformaForm';
 import { ProformaPreview } from './ProformaPreview';
 import { SolicitudPagoForm } from '../Solicitudes/SolicitudPagoForm';
@@ -51,15 +52,30 @@ export function ProformasPage() {
   function estiloDe(empresaId: string): EstiloProforma {
     return estiloPredeterminado(empresaId, empresas, state.proformas);
   }
+  function cartaDe(empresaId: string, fecha: string): DatosCarta {
+    return cartaSugerida(empresaId, state.proformas, fecha);
+  }
   function guardarEstilo(empresaId: string, estilo: EstiloProforma) {
-    const empresa = empresas.find((e) => e.id === empresaId);
-    if (empresa) actualizarEmpresa(empresaId, { ...empresa, estiloProforma: estilo });
+    actualizarEmpresa(empresaId, { estiloProforma: estilo });
+  }
+  /** Cuenta para pagos cargada desde una proforma: queda en la empresa. */
+  function guardarBanco(empresaId: string, datos: DatosBancarios) {
+    actualizarEmpresa(empresaId, datos);
   }
 
-  /** Copia de una proforma como punto de partida de una nueva: siguiente número libre y fecha de hoy. */
+  /**
+   * Copia de una proforma como punto de partida de una nueva: siguiente número libre, fecha de hoy y el modelo
+   * (diseño, letra y color) que hoy tiene su empresa; las secciones y los textos son los de la copiada.
+   */
   function duplicar(p: Proforma) {
+    const modelo = estiloDe(p.empresaId);
     setDuplicando({
       ...p,
+      diseno: modelo.diseno,
+      fuente: modelo.fuente,
+      colorAcento: modelo.colorAcento,
+      // Si el modelo es Carta y la copiada no (o al revés), la presentación y la nota pasan a las de ese tipo.
+      ...textosPara(modelo.diseno, p),
       numero: siguienteNumeroProforma(state.proformas),
       fecha: todayIso(),
       items: p.items.map((it) => ({ ...it, id: newId() })),
@@ -198,6 +214,8 @@ export function ProformasPage() {
           empresaInicial={empresaUltima}
           estiloDe={estiloDe}
           onGuardarEstilo={guardarEstilo}
+          onGuardarBanco={guardarBanco}
+          cartaDe={cartaDe}
           empresas={empresas}
           clientes={state.clientes}
           onSubmit={(input) => agregarProforma(input)}
@@ -211,6 +229,8 @@ export function ProformasPage() {
           numeroSugerido={duplicando.numero}
           estiloDe={estiloDe}
           onGuardarEstilo={guardarEstilo}
+          onGuardarBanco={guardarBanco}
+          cartaDe={cartaDe}
           empresas={empresas}
           clientes={state.clientes}
           onSubmit={(input) => agregarProforma(input)}
@@ -223,6 +243,8 @@ export function ProformasPage() {
           numeroSugerido={editando.numero}
           estiloDe={estiloDe}
           onGuardarEstilo={guardarEstilo}
+          onGuardarBanco={guardarBanco}
+          cartaDe={cartaDe}
           empresas={empresas}
           clientes={state.clientes}
           onSubmit={(input) => actualizarProforma(editando.id, input)}
@@ -255,6 +277,7 @@ export function ProformasPage() {
           plantillas={state.plantillasDocumento}
           estiloDe={solicitudes.estiloDe}
           onGuardarEstilo={solicitudes.guardarEstilo}
+          onGuardarBanco={solicitudes.guardarBanco}
           onSubmit={(input) => {
             const guardada = solicitudes.guardar(input);
             setSolicitudCreada(guardada);

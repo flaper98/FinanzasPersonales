@@ -184,6 +184,8 @@ export function estiloDeSolicitud(s: EstiloSolicitud): EstiloSolicitud {
     fuente: s.fuente,
     logo: s.logo,
     firma: s.firma,
+    // Las solicitudes y estilos guardados antes de este recuadro lo muestran.
+    datosBancarios: s.datosBancarios ?? true,
     plantillaIds: [...s.plantillaIds],
   };
 }
@@ -217,6 +219,7 @@ export function estiloSolicitudPredeterminado(
       fuente: ultima.fuente,
       logo: ultima.logo,
       firma: ultima.firma,
+      datosBancarios: ultima.datosBancarios ?? true,
       plantillaIds: ultima.plantillaIds.filter((id) => existentes.has(id)),
     };
   }
@@ -226,6 +229,7 @@ export function estiloSolicitudPredeterminado(
     fuente: 'merriweather',
     logo: true,
     firma: true,
+    datosBancarios: true,
     plantillaIds: empresa?.numeroCci
       ? plantillas.filter((p) => /autorizaci[oó]n|cci/i.test(p.nombre)).map((p) => p.id)
       : [],

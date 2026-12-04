@@ -90,6 +90,9 @@ export function SolicitudPagoVista({
     ...extras.map((p) => ({ nombre: `"${p.nombre}"`, extra: true, faltan: variablesFaltantes([p], valoresExtras) })),
   ];
   if (!s.lugar.trim()) porDocumento[0].faltan.push('CIUDAD');
+  if (s.datosBancarios && !(empresa.banco || empresa.numeroCuenta || empresa.numeroCci)) {
+    porDocumento[0].faltan.push('BANCO', 'CCI');
+  }
   const deSolicitud = porDocumento.flatMap((d) => d.faltan.filter((v) => !(v in DATOS_DE_EMPRESA)));
   const deEmpresa = porDocumento.flatMap((d) => d.faltan.filter((v) => v in DATOS_DE_EMPRESA));
   const docsConDatosDeEmpresa = porDocumento.filter((d) => d.faltan.some((v) => v in DATOS_DE_EMPRESA));

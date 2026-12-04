@@ -5,6 +5,7 @@ import { estiloSolicitudPredeterminado } from '../../lib/solicitudPago';
 import type { EstiloSolicitud, NewSolicitudPagoInput, SolicitudPago } from '../../types';
 import { SolicitudPagoForm } from './SolicitudPagoForm';
 import { SolicitudPagoVista } from './SolicitudPagoVista';
+import type { DatosBancarios } from '../Proformas/DatosBancariosRapidos';
 
 function formatMonto(n: number): string {
   return n.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 2 });
@@ -26,8 +27,12 @@ export function useSolicitudesPago() {
   }
 
   function guardarEstilo(empresaId: string, estilo: EstiloSolicitud) {
-    const empresa = empresas.find((e) => e.id === empresaId);
-    if (empresa) actualizarEmpresa(empresaId, { ...empresa, estiloSolicitud: estilo });
+    actualizarEmpresa(empresaId, { estiloSolicitud: estilo });
+  }
+
+  /** Cuenta para pagos cargada desde la solicitud: queda en la empresa. */
+  function guardarBanco(empresaId: string, datos: DatosBancarios) {
+    actualizarEmpresa(empresaId, datos);
   }
 
   function empresaDe(s: Pick<SolicitudPago, 'empresaId'>) {
@@ -43,7 +48,7 @@ export function useSolicitudesPago() {
     return { ...input, id: agregarSolicitudPago(input) };
   }
 
-  return { estiloDe, guardarEstilo, empresaDe, guardar };
+  return { estiloDe, guardarEstilo, guardarBanco, empresaDe, guardar };
 }
 
 /**
@@ -54,7 +59,7 @@ export function useSolicitudesPago() {
 export function SolicitudesPage() {
   const { state, eliminarSolicitudPago, alternarSolicitudPagada } = useFinance();
   const { empresas, clientes, proformas, solicitudesPago, plantillasDocumento } = state;
-  const { estiloDe, guardarEstilo, empresaDe, guardar } = useSolicitudesPago();
+  const { estiloDe, guardarEstilo, guardarBanco, empresaDe, guardar } = useSolicitudesPago();
   const [filtroEmpresa, setFiltroEmpresa] = useState<string | null>(null);
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [viendo, setViendo] = useState<SolicitudPago | null>(null);
@@ -218,6 +223,7 @@ export function SolicitudesPage() {
           plantillas={plantillasDocumento}
           estiloDe={estiloDe}
           onGuardarEstilo={guardarEstilo}
+          onGuardarBanco={guardarBanco}
           onSubmit={(input) => setViendo(guardar(input, formulario.editandoId))}
           onClose={() => setFormulario(null)}
         />

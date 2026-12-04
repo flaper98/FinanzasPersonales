@@ -2,9 +2,9 @@ import { useState } from 'react';
 import type { DatosEmpresa, DisenoProforma, EstiloProforma, FuenteProforma } from '../../types';
 import { Modal } from '../common/Modal';
 import { todayIso } from '../../lib/monthUtils';
-import { nombreDiseno, proformaDeEjemplo } from '../../lib/proformaDiseno';
+import { nombreDiseno, proformaDeEjemplo, textosPara } from '../../lib/proformaDiseno';
 import { ProformaPreview } from './ProformaPreview';
-import { SelectorDiseno } from './SelectorDiseno';
+import { SelectorDiseno, etiquetasDeModelos } from './SelectorDiseno';
 
 const inputClase =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500';
@@ -131,7 +131,8 @@ export function DatosEmpresaForm({
   const [colorAcento, setColorAcento] = useState(estiloInicial.colorAcento);
   const [viendoEjemplo, setViendoEjemplo] = useState(false);
   // Las secciones y los textos del predeterminado se eligen desde una proforma ("Usar este diseño como predeterminado").
-  const estilo: EstiloProforma = { ...estiloInicial, diseno, fuente, colorAcento };
+  // Pasar a (o dejar) el diseño Carta cambia también la presentación y la nota por las propias de cada tipo.
+  const estilo: EstiloProforma = { ...estiloInicial, diseno, fuente, colorAcento, ...textosPara(diseno, estiloInicial) };
   const mismoDiseno = otras.filter((o) => o.estilo.diseno === diseno).map((o) => o.nombre || 'otra empresa');
 
   function armarEmpresa(): DatosEmpresa {
@@ -284,9 +285,10 @@ export function DatosEmpresaForm({
         <div className="border-t border-slate-100 pt-4">
           <div className="flex items-start justify-between gap-3 mb-2">
             <div>
-              <p className="text-sm font-medium text-slate-700">Diseño de sus proformas</p>
+              <p className="text-sm font-medium text-slate-700">Modelo de proforma de esta empresa</p>
               <p className="text-xs text-slate-400">
-                Cada proforma nueva de esta empresa sale con este diseño. Igual puedes cambiarlo en una proforma puntual.
+                Cada proforma de esta empresa sale con este modelo, distinto al de tus otras empresas. Igual puedes cambiarlo
+                en una proforma puntual.
               </p>
             </div>
             <button
@@ -305,6 +307,10 @@ export function DatosEmpresaForm({
             colorAcento={colorAcento}
             onColorAcento={setColorAcento}
             muestra={`${nombre || 'Tu empresa'} · Proforma N.° 001 · S/ 5,500.00`}
+            etiquetas={etiquetasDeModelos(
+              otras.map((o, i) => ({ id: `otra-${i}`, nombre: o.nombre, diseno: o.estilo.diseno })),
+              '',
+            )}
           />
           {mismoDiseno.length > 0 && (
             <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mt-3">

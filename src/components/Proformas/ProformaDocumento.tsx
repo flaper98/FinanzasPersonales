@@ -1,13 +1,14 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { formatIsoDate } from '../../lib/monthUtils';
 import { totalItemProforma, totalProforma } from '../../lib/calculations';
-import { montoEnLetrasSoles } from '../../lib/text';
-import { htmlVacio, sanitizarHtml } from '../../lib/html';
+import { montoEnLetrasFrase, montoEnLetrasSoles } from '../../lib/text';
+import { htmlVacio } from '../../lib/html';
+import { MESES, aplicarVariables } from '../../lib/documentos';
 import { fuenteCss, partesDescripcion, sumarDiasHabiles, tinte } from '../../lib/proformaDiseno';
 import type { DatosEmpresa, ItemProforma, Proforma } from '../../types';
 
 /**
- * La hoja de la proforma tal como se imprime, en sus cinco diseños. Solo
+ * La hoja de la proforma tal como se imprime, en sus seis diseños. Solo
  * dibuja: los botones (Descargar PDF, Editar, …) están en ProformaPreview.
  *
  * El color de acento llega como variables CSS (--ac, --ac-suave, --ac-medio)
@@ -31,8 +32,15 @@ function datosDocumento(proforma: Proforma, empresa: DatosEmpresa) {
   const telefonos = [empresa.telefono && `Tel. ${empresa.telefono}`, empresa.celular && `Cel. ${empresa.celular}`]
     .filter(Boolean)
     .join('  ·  ');
-  const introduccion = op.introduccion && !htmlVacio(proforma.introduccion) ? sanitizarHtml(proforma.introduccion) : '';
-  const notas = op.notas && !htmlVacio(proforma.nota) ? sanitizarHtml(proforma.nota) : '';
+  // Datos que se pueden escribir entre llaves en la presentación y las notas, ej. "{{OBJETO}}".
+  const valores: Record<string, string> = {
+    OBJETO: proforma.items[0] ? partesDescripcion(proforma.items[0].descripcion).titulo : '',
+    ENTIDAD: proforma.clienteNombre,
+    MONTO: formatMonto(total),
+  };
+  const introduccion =
+    op.introduccion && !htmlVacio(proforma.introduccion) ? aplicarVariables(proforma.introduccion, valores) : '';
+  const notas = op.notas && !htmlVacio(proforma.nota) ? aplicarVariables(proforma.nota, valores) : '';
   const hayBanco = op.datosBancarios && !!(empresa.banco || empresa.numeroCuenta || empresa.numeroCci);
   return {
     op,
@@ -868,6 +876,183 @@ function Lateral({ proforma, empresa, d }: { proforma: Proforma; empresa: DatosE
   );
 }
 
+/* ───────────────────────────── Carta ───────────────────────────── */
+
+/** "03 de Diciembre del 2026", como en las cartas a las entidades. */
+function fechaDeCarta(iso: string): string {
+  const [anio, mes, dia] = iso.split('-');
+  const nombreMes = MESES[Number(mes) - 1] ?? '';
+  return `${dia} de ${nombreMes.charAt(0).toUpperCase()}${nombreMes.slice(1)} del ${anio}`;
+}
+
+/** Cantidades enteras de una cifra con cero adelante ("01"), como en los cuadros de las cotizaciones. */
+function cantidadDeCarta(n: number): string {
+  return Number.isInteger(n) && n >= 0 && n < 10 ? String(n).padStart(2, '0') : String(n);
+}
+
+/** Unidad de medida del ítem: la que escribiste o, si no, SERVICIO / HORAS / UNIDAD según el caso. */
+function unidadDe(item: ItemProforma, esServicio: boolean): string {
+  if (item.unidad?.trim()) return item.unidad.trim().toUpperCase();
+  if (/^servicio/i.test(item.descripcion.trim())) return 'SERVICIO';
+  return esServicio ? 'HORAS' : 'UNIDAD';
+}
+
+/**
+ * Carta de cotización dirigida a una entidad (como se entrega en mesa de partes): nombre del año, lugar y
+ * fecha, N.° de carta, SEÑORES / ATENCIÓN / ASUNTO / REF., la presentación, el cuadro con su TOTAL, el monto
+ * en letras, los datos del postor y la firma con DNI y RUC. Siempre en blanco y negro.
+ */
+function Carta({ proforma, empresa, d }: { proforma: Proforma; empresa: DatosEmpresa; d: Datos }) {
+  const c = proforma.carta;
+  // El precio unitario solo hace falta si algún ítem tiene más (o menos) de una unidad.
+  const conPrecio = proforma.items.some((it) => it.cantidad !== 1);
+  const celda = 'border border-black px-2 py-2';
+  const destinatario = (
+    [
+      ['SEÑORES', proforma.clienteNombre.toUpperCase()],
+      ['ATENCIÓN', [d.atencion, d.cargo].filter(Boolean).join(' – ').toUpperCase()],
+      ['ASUNTO', c.asunto.toUpperCase()],
+    ] as const
+  ).filter(([, v]) => v);
+  const igv = c.igv === 'sin' ? ', sin IGV' : c.igv === 'incluido' ? ', incluido IGV' : '';
+  const plazo = /bien|producto|adquisici|compra/i.test(c.asunto) ? 'PLAZO DE ENTREGA' : 'PLAZO DE EJECUCIÓN';
+  const postor = (
+    [
+      ['RUC N°', empresa.ruc],
+      ['DIRECCIÓN', d.op.contactoEmisor ? empresa.direccion : ''],
+      ['CELULAR', d.op.contactoEmisor ? empresa.celular || empresa.telefono : ''],
+      [plazo, c.plazo.toUpperCase()],
+      ['VALIDEZ DE LA OFERTA', d.validez.toUpperCase()],
+      ['EMAIL', d.op.contactoEmisor ? empresa.email : ''],
+      ['BANCO', d.hayBanco ? empresa.banco : ''],
+      ['N° DE CUENTA', d.hayBanco ? empresa.numeroCuenta : ''],
+      ['CCI', d.hayBanco ? empresa.numeroCci : ''],
+    ] as const
+  ).filter(([, v]) => v);
+
+  return (
+    <div className="contents text-[12px] leading-[1.55] text-black">
+      {(d.logo || c.nombreAnio) && (
+        <div className="relative flex min-h-[1.5rem] items-start justify-center">
+          {d.logo && <img src={d.logo} alt="Logo" className="absolute left-0 top-0 max-h-12 max-w-[7rem] object-contain" />}
+          {c.nombreAnio && <p className="px-28 text-center italic text-neutral-500">“{c.nombreAnio}”</p>}
+        </div>
+      )}
+
+      <p className="mt-7 text-right">{[c.lugar, fechaDeCarta(proforma.fecha)].filter(Boolean).join(', ')}</p>
+      <p className="mt-3 font-bold underline underline-offset-2">CARTA N° {proforma.numero}</p>
+
+      <div className="mt-6 space-y-2.5 font-bold">
+        {destinatario.map(([k, v]) => (
+          <div key={k} className="flex">
+            <span className="w-36 shrink-0">{k}</span>
+            <span className="w-8 shrink-0">:</span>
+            <span className="min-w-0">{v}</span>
+          </div>
+        ))}
+        {c.referencia && (
+          <div className="flex border-b border-black pb-0.5">
+            <span className="w-36 shrink-0">REF.</span>
+            <span className="w-8 shrink-0">:</span>
+            <span className="min-w-0">{c.referencia}</span>
+          </div>
+        )}
+      </div>
+
+      {d.introduccion && <TextoRico html={d.introduccion} className="mt-6" />}
+
+      <table className="mt-3 w-full table-fixed border-collapse text-[11px]">
+        <colgroup>
+          <col style={{ width: '2.75rem' }} />
+          <col style={{ width: '5.75rem' }} />
+          <col />
+          <col style={{ width: '3.75rem' }} />
+          {conPrecio && <col style={{ width: '6.5rem' }} />}
+          <col style={{ width: '7.5rem' }} />
+        </colgroup>
+        <thead>
+          <tr className="text-[9.5px] uppercase tracking-wide align-top">
+            <th className="border border-black px-1 py-1.5 font-bold">Item</th>
+            <th className="border border-black px-1 py-1.5 font-normal">Unidad de medida</th>
+            <th className="border border-black px-1 py-1.5 font-normal">Descripción</th>
+            <th className="border border-black px-1 py-1.5 font-bold">{d.colCantidad}</th>
+            {conPrecio && <th className="border border-black px-1 py-1.5 font-bold">{d.colPrecio}</th>}
+            <th className="border border-black px-1 py-1.5 font-bold">Parcial</th>
+          </tr>
+        </thead>
+        <tbody>
+          {proforma.items.map((item, idx) => {
+            const { titulo, detalle } = partesDescripcion(item.descripcion);
+            return (
+              <tr key={item.id} className="break-inside-avoid">
+                <td className={`${celda} text-center font-bold`}>{idx + 1}</td>
+                <td className={`${celda} px-1 text-center`}>{unidadDe(item, d.esServicio)}</td>
+                <td className={`${celda} text-justify break-words`}>
+                  <div>{titulo}</div>
+                  {detalle && <div className="mt-1 whitespace-pre-line text-[10.5px] text-neutral-600">{detalle}</div>}
+                </td>
+                <td className={`${celda} text-center tabular-nums`}>{cantidadDeCarta(item.cantidad)}</td>
+                {conPrecio && <td className={`${celda} text-right tabular-nums`}>S/ {formatNumero(item.precioUnitario)}</td>}
+                <td className={`${celda} text-right tabular-nums`}>S/ {formatNumero(totalItemProforma(item))}</td>
+              </tr>
+            );
+          })}
+          <tr className="font-bold break-inside-avoid">
+            <td colSpan={conPrecio ? 5 : 4} className="border border-black py-1.5 text-center">
+              TOTAL
+            </td>
+            <td className="border border-black px-2 py-1.5 text-right tabular-nums">S/ {formatNumero(d.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      {d.op.montoEnLetras && (
+        <p className="mt-5 font-bold">
+          Son: {montoEnLetrasFrase(d.total)}
+          {igv}.
+        </p>
+      )}
+
+      {d.notas && <TextoRico html={d.notas} className="mt-4" />}
+
+      {postor.length > 0 && (
+        <div className="mt-4 break-inside-avoid">
+          <p>Datos del Postor:</p>
+          <ul className="mt-2 ml-5">
+            {postor.map(([k, v]) => (
+              <li key={k} className="grid grid-cols-[1.5rem_11rem_1fr]">
+                <span>-</span>
+                <span>{k}</span>
+                <span className="min-w-0 break-words">
+                  :{' '}
+                  <span className={k === 'EMAIL' ? 'text-blue-700 underline' : ''}>{v}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="break-inside-avoid">
+        <p className="mt-5">Sin otro particular, me suscribo ante Ud.</p>
+        <p className="mt-3">Atentamente,</p>
+        <div className="mx-auto mt-1 w-64 text-center leading-snug">
+          {d.op.firma && empresa.firma ? (
+            <img src={empresa.firma} alt="Firma" className="mx-auto -mb-2 h-20 object-contain mix-blend-multiply" />
+          ) : (
+            <div className="h-16" />
+          )}
+          <div className="border-t border-dotted border-black pt-1 font-bold uppercase">
+            {empresa.representante || empresa.nombre}
+          </div>
+          {empresa.dni && <div className="text-[11px]">DNI N.° {empresa.dni}</div>}
+          {empresa.ruc && <div className="text-[11px]">RUC N° {empresa.ruc}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ──────────────────────────────────────────────────────────────────── */
 
 export function ProformaDocumento({ proforma, datosEmpresa }: { proforma: Proforma; datosEmpresa: DatosEmpresa }) {
@@ -886,6 +1071,7 @@ export function ProformaDocumento({ proforma, datosEmpresa }: { proforma: Profor
   else if (proforma.diseno === 'mecanografiado')
     contenido = <Mecanografiado proforma={proforma} empresa={datosEmpresa} d={d} />;
   else if (proforma.diseno === 'lateral') contenido = <Lateral proforma={proforma} empresa={datosEmpresa} d={d} />;
+  else if (proforma.diseno === 'carta') contenido = <Carta proforma={proforma} empresa={datosEmpresa} d={d} />;
   else contenido = <Clasico proforma={proforma} empresa={datosEmpresa} d={d} />;
 
   return (

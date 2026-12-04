@@ -189,6 +189,8 @@ export interface SolicitudPago {
   fuente: FuenteProforma;
   logo: boolean;
   firma: boolean;
+  /** Recuadro con banco, cuenta y CCI de la empresa para el abono. */
+  datosBancarios: boolean;
   /** Documentos de Cotizaciones (ej. carta de autorización CCI) que salen en el mismo PDF, después de la carta. */
   plantillaIds: string[];
   /** Si el cliente ya pagó. */
@@ -200,7 +202,7 @@ export type NewSolicitudPagoInput = Omit<SolicitudPago, 'id'>;
 /** Lo que se guarda como predeterminado de cada empresa para sus solicitudes de pago. */
 export type EstiloSolicitud = Pick<
   SolicitudPago,
-  'cuerpo' | 'adjuntos' | 'cierre' | 'colorAcento' | 'fuente' | 'logo' | 'firma' | 'plantillaIds'
+  'cuerpo' | 'adjuntos' | 'cierre' | 'colorAcento' | 'fuente' | 'logo' | 'firma' | 'datosBancarios' | 'plantillaIds'
 >;
 
 /** Dónde va el bloque de firma (y huella) al pie de un documento de cotización. */
@@ -258,10 +260,28 @@ export interface ItemProforma {
   cantidad: number;
   /** Precio por unidad, o tarifa por hora si la proforma es de tipo 'servicio'. */
   precioUnitario: number;
+  /** Unidad de medida ("SERVICIO", "UNIDAD", "GLB"…). Solo la muestra el diseño Carta. */
+  unidad?: string;
+}
+
+/** Datos que solo usa el diseño Carta (carta de cotización dirigida a una entidad). */
+export interface DatosCarta {
+  /** Nombre oficial del año, centrado arriba (ej. "Año de la Esperanza y el Fortalecimiento de la Democracia"). */
+  nombreAnio: string;
+  /** Ciudad desde donde se escribe: "Pucallpa, 03 de Diciembre del 2026". */
+  lugar: string;
+  /** ASUNTO, ej. "COTIZACIÓN DE SERVICIO". */
+  asunto: string;
+  /** REF., ej. "Solicitud de cotización N°03494-2026-GAF-GM-MDT". */
+  referencia: string;
+  /** Plazo de ejecución o de entrega, en los datos del postor (ej. "5 días calendarios"). */
+  plazo: string;
+  /** Qué se dice del IGV después del monto en letras. */
+  igv: '' | 'incluido' | 'sin';
 }
 
 /** Estilo visual del PDF de la proforma. */
-export type DisenoProforma = 'clasico' | 'moderno' | 'minimalista' | 'mecanografiado' | 'lateral';
+export type DisenoProforma = 'clasico' | 'moderno' | 'minimalista' | 'mecanografiado' | 'lateral' | 'carta';
 
 /** Tipografía de todo el documento (ver FUENTES_PROFORMA; se cargan desde Google Fonts en index.html). */
 export type FuenteProforma = 'inter' | 'poppins' | 'montserrat' | 'lato' | 'lora' | 'merriweather';
@@ -314,6 +334,8 @@ export interface Proforma {
   /** Color principal del diseño, en hex (#2563eb). El diseño clásico es siempre blanco y negro. */
   colorAcento: string;
   opciones: OpcionesProforma;
+  /** Lugar, año, asunto, referencia, plazo e IGV del diseño Carta. */
+  carta: DatosCarta;
 }
 
 export type NewProformaInput = Omit<Proforma, 'id'>;
@@ -349,6 +371,11 @@ export interface FinanceState {
   /** Registro de clientes (se completa solo con los de proformas, cotizaciones y solicitudes). */
   clientes: Cliente[];
   solicitudesPago: SolicitudPago[];
+  /**
+   * Ya se le dio a cada empresa su propio modelo de proforma (distinto del de las demás). Antes de esto
+   * varias podían heredar el mismo diseño de sus proformas viejas; la primera carga los reparte una sola vez.
+   */
+  modelosPorEmpresa?: boolean;
 }
 
 export type NewIngresoInput = Omit<Ingreso, 'id'>;
