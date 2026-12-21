@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Bolsillo } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { NotificationSync } from './components/NotificationSync';
@@ -10,46 +11,33 @@ import { TopBar } from './components/Layout/TopBar';
 import { Dashboard } from './components/Dashboard/Dashboard';
 import { IngresosPage } from './components/Ingresos/IngresosPage';
 import { EgresosPage } from './components/Egresos/EgresosPage';
-import { GraficosPage } from './components/Charts/GraficosPage';
 import { BackupPage } from './components/Backup/BackupPage';
-import { PlanificadorPage } from './components/Planificador/PlanificadorPage';
-import { PrestamosPage } from './components/Prestamos/PrestamosPage';
-import { TarjetasPage } from './components/Tarjetas/TarjetasPage';
 import { ProformasPage } from './components/Proformas/ProformasPage';
 import { CotizacionesPage } from './components/Cotizaciones/CotizacionesPage';
 import { SolicitudesPage } from './components/Solicitudes/SolicitudesPage';
 import { ClientesPage } from './components/Clientes/ClientesPage';
-import { PresupuestoPage } from './components/Presupuesto/PresupuestoPage';
 
 export type Page =
   | 'dashboard'
   | 'ingresos'
   | 'egresos'
-  | 'planificador'
-  | 'prestamos'
-  | 'tarjetas'
   | 'proformas'
   | 'cotizaciones'
   | 'solicitudes'
   | 'clientes'
-  | 'presupuesto'
-  | 'graficos'
   | 'backup';
 
-function PageContent({ page }: { page: Page }) {
+/** Cambia de página. Con `bolsillo`, abre Egresos mostrando solo los gastos de ese bolsillo. */
+export type Navegar = (page: Page, bolsillo?: Bolsillo) => void;
+
+function PageContent({ page, bolsillo, onNavegar }: { page: Page; bolsillo?: Bolsillo; onNavegar: Navegar }) {
   switch (page) {
     case 'dashboard':
-      return <Dashboard />;
+      return <Dashboard onNavegar={onNavegar} />;
     case 'ingresos':
       return <IngresosPage />;
     case 'egresos':
-      return <EgresosPage />;
-    case 'planificador':
-      return <PlanificadorPage />;
-    case 'prestamos':
-      return <PrestamosPage />;
-    case 'tarjetas':
-      return <TarjetasPage />;
+      return <EgresosPage key={bolsillo} bolsilloInicial={bolsillo} />;
     case 'proformas':
       return <ProformasPage />;
     case 'cotizaciones':
@@ -58,10 +46,6 @@ function PageContent({ page }: { page: Page }) {
       return <SolicitudesPage />;
     case 'clientes':
       return <ClientesPage />;
-    case 'presupuesto':
-      return <PresupuestoPage />;
-    case 'graficos':
-      return <GraficosPage />;
     case 'backup':
       return <BackupPage />;
   }
@@ -101,12 +85,15 @@ function MigracionModal() {
 
 function AppShell() {
   const [page, setPage] = useState<Page>('dashboard');
+  const [bolsillo, setBolsillo] = useState<Bolsillo | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
   const { cargando, errorCarga, errorGuardado, hayCambiosSinGuardar } = useFinance();
 
-  function handleNavigate(next: Page) {
+  function handleNavigate(next: Page, nuevoBolsillo?: Bolsillo) {
     setPage(next);
+    setBolsillo(nuevoBolsillo);
     setMenuOpen(false);
+    window.scrollTo(0, 0);
   }
 
   if (cargando) {
@@ -139,7 +126,7 @@ function AppShell() {
           )}
           <TopBar onOpenMenu={() => setMenuOpen(true)} guardando={hayCambiosSinGuardar} />
           <main className="max-w-6xl mx-auto px-4 py-6">
-            <PageContent page={page} />
+            <PageContent page={page} bolsillo={bolsillo} onNavegar={handleNavigate} />
           </main>
         </div>
       </div>

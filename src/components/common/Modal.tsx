@@ -13,7 +13,7 @@ export function Modal({
   maxWidth?: string;
 }) {
   return (
-    <div className="fixed inset-0 z-20 bg-slate-900/50 grid place-items-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-20 !m-0 bg-slate-900/50 grid place-items-center p-4" onClick={onClose}>
       <div
         className={`bg-white rounded-xl shadow-xl w-full ${maxWidth} max-h-[90vh] overflow-y-auto`}
         onClick={(e) => e.stopPropagation()}

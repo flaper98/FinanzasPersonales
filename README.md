@@ -1,6 +1,6 @@
 # Mis Finanzas — Control de Ingresos y Egresos Personales
 
-App para reemplazar el registro manual en Excel de ingresos y egresos mensuales, con manejo automático de cuotas, alertas de vencimiento, gráficos y arrastre de gastos fijos entre meses.
+App para reemplazar el registro manual en Excel de ingresos y egresos mensuales, con la regla 70/20/10, manejo automático de cuotas, avisos de vencimiento y arrastre de gastos fijos entre meses.
 
 ## Cómo funciona la persistencia (importante)
 
@@ -16,10 +16,10 @@ El backend son funciones serverless de Vercel (carpeta `/api`) — no es un serv
 - Marcar un egreso como **PAGADO** solo registra que ya se pagó este mes (no mueve la cuota). La cuota actual sube +1 automáticamente **al crear el mes siguiente** (ej. 5/10 en julio pasa a 6/10 en agosto), y si llega al total se marca como **finalizado** (deja de arrastrarse).
 - Egresos recurrentes sin fin ("siempre": luz, internet, streaming, etc.) solo alternan Pagado/No Pagado, sin descontar cuotas.
 - Ingresos también pueden marcarse como **Fijo** (ej. sueldo mensual) y como **COBRADO/NO COBRADO**.
-- Dashboard con **Saldo real** (ingresos cobrados − egresos pagados, se actualiza al instante al marcar cada uno) y **Balance proyectado** (totales del mes, sin importar el estado), además de desglose de cobrado/por cobrar y pagado/pendiente.
-- **Planificador de deudas**: asigna cada egreso al ingreso con el que planeas pagarlo (ej. "Internet y Celular con el Sueldo", "tal deuda con la Gratificación"). Muestra cuánto de cada ingreso ya está comprometido, cuánto queda disponible, y avisa en rojo si se asignó más de lo que ese ingreso cubre. El vínculo se mantiene automáticamente al crear un mes nuevo si tanto el ingreso como el egreso son fijos.
-- Gráficos: gasto por detalle (pie), FIJO vs NO FIJO (barras), histórico ingresos vs egresos (línea).
-- Alertas de vencimiento: egresos NO PAGADO que vencen en 5 días o menos, u ya vencidos, ordenados por urgencia.
+- **Inicio con la regla 70/20/10** (`src/lib/regla.ts`): reparte los ingresos del mes en 70% gastos fijos, 20% gustos y 10% invertir, y dice cuánto se puede gastar hoy en gustos (el menor entre lo que queda del 20% y lo que sobra tras separar los pagos pendientes y la inversión). Si los gastos fijos pasan el 70%, recorta los gustos.
+- **Clasificación automática** de cada egreso por su nombre; si el usuario la corrige, se recuerda para los gastos con el mismo nombre. Todo se calcula en el navegador, sin servicios externos.
+- **¿Me alcanza para…?**: responde si conviene un gasto antes de hacerlo. **Qué hacer ahora**: cobros por confirmar, pagos por vencer y cuánto apartar, en orden de urgencia.
+- Los préstamos, tarjetas y presupuestos guardados cuando existían esas secciones se conservan en los datos (y en el backup JSON), aunque ya no tengan pantalla. Pagar un egreso vinculado a un préstamo sigue actualizando su saldo.
 - "+ Nuevo mes": crea el mes siguiente y copia automáticamente los ingresos y egresos marcados como **Fijo** (los egresos con cuotas numéricas se arrastran hasta finalizar; los ingresos fijos y los egresos "siempre" se arrastran indefinidamente). Todo lo NO FIJO / no marcado como fijo se carga a mano cada mes, y el estado (COBRADO/PAGADO) se reinicia en el mes nuevo.
 - **Notificaciones de vencimiento** (opcional, ver sección abajo): la propia web te avisa con una notificación cuando un egreso está por vencer, sin depender de ningún servicio externo.
 - Historial: navega entre todos los meses registrados.
@@ -29,7 +29,7 @@ El backend son funciones serverless de Vercel (carpeta `/api`) — no es un serv
 
 ## Stack
 
-React + Vite + TypeScript + Tailwind CSS + Recharts (gráficos) + date-fns + SheetJS (`xlsx`, import/export Excel/CSV) en el frontend. Backend: funciones serverless de Vercel (`/api`) + Postgres (Neon) + `bcryptjs` (contraseñas) + `jose` (sesiones JWT en cookie).
+React + Vite + TypeScript + Tailwind CSS + date-fns + SheetJS (`xlsx`, import/export Excel/CSV) en el frontend. Backend: funciones serverless de Vercel (`/api`) + Postgres (Neon) + `bcryptjs` (contraseñas) + `jose` (sesiones JWT en cookie).
 
 ## Backend y cuentas de usuario
 
@@ -135,7 +135,7 @@ En la pestaña **Backup** → "Importar Excel/CSV":
   - **Ingreso**: `Detalle`, `Monto`, `Fecha` (o `Definir` si aún no hay fecha), `Fijo` (`SI`/`NO`, opcional, por defecto NO), `Estado` (`COBRADO`/`NO COBRADO`, opcional, por defecto NO COBRADO).
   - **Egreso**: `Detalle`, `Monto`, `Fecha`, `Tipo de Egreso` (`FIJO`/`NO FIJO`), `Cuotas Totales` (número o `siempre`), `Cuota Actual` (número o `siempre`), `Accion` (`PAGADO`/`NO PAGADO`).
 - Las filas importadas se agregan al mes que tengas seleccionado en ese momento.
-- El export a Excel incluye una columna informativa "Pagar Con" (a qué ingreso está asignado cada egreso), pero al importar un archivo los egresos siempre entran sin asignar — reasígnalos desde la pestaña Planificador.
+- El export a Excel incluye una columna informativa "Pagar Con" (a qué ingreso está asignado cada egreso), pero al importar un archivo los egresos siempre entran sin asignar.
 
 ## Estructura del proyecto
 
@@ -156,7 +156,8 @@ public/
 src/
   types.ts                 Tipos de datos (Ingreso, Egreso, etc.)
   lib/
-    calculations.ts         Lógica de cuotas, totales del dashboard, alertas, arrastre de mes, planificador
+    calculations.ts         Lógica de cuotas, totales del mes, arrastre de mes
+    regla.ts                 Regla 70/20/10: clasificación de gastos, límites, consejos
     monthUtils.ts            Utilidades de fechas y claves de mes
     text.ts                  Normalización del texto de "Detalle"
     storage.ts               Lectura de datos viejos en localStorage (solo para la migración a cuenta)
@@ -172,13 +173,9 @@ src/
     Auth/ResetPasswordPage.tsx  Pantalla para elegir la contraseña nueva (desde el link del correo)
     NotificationSync.tsx     Sin UI: mantiene sincronizado el chequeo de vencimientos
     Layout/                  Sidebar (con cuenta/cerrar sesión) y selector de mes
-    Dashboard/                Resumen y alertas
+    Dashboard/                Inicio: cuánto puedes gastar, bolsillos 70/20/10, "¿me alcanza?" y qué hacer ahora
     Ingresos/, Egresos/       CRUD de cada tabla
-    Planificador/             Asignar egresos a la fuente de ingreso (o tarjeta) que los paga
-    Prestamos/                Préstamos a cuotas fijas + simulador de abono a capital
-    Tarjetas/                 Tarjetas de crédito: límite, deuda, fechas de corte/pago
     Proformas/                Generador de proformas/cotizaciones en PDF (imprimibles)
-    Charts/                   Gráficos
     Backup/                   Exportar/Importar, gestión de mes, notificaciones
 ```
 

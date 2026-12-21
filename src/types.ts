@@ -2,6 +2,8 @@ export type TipoEgreso = 'FIJO' | 'NO FIJO';
 export type Accion = 'PAGADO' | 'NO PAGADO';
 export type EstadoIngreso = 'COBRADO' | 'NO COBRADO';
 export type Cuotas = number | 'siempre';
+/** Regla 70/20/10: a qué parte de los ingresos corresponde un gasto (ver lib/regla.ts). */
+export type Bolsillo = 'fijo' | 'gusto' | 'inversion';
 
 export interface Ingreso {
   id: string;
@@ -32,6 +34,8 @@ export interface Egreso {
   tarjetaId: string | null;
   /** Id del Préstamo (en Préstamos) del que este egreso es la cuota mensual, o null si no aplica. */
   prestamoId: string | null;
+  /** Bolsillo que eligió el usuario. Sin valor: se deduce del nombre del gasto. */
+  bolsillo?: Bolsillo | null;
 }
 
 /** Categoría genérica con un monto: se usa tanto en el presupuesto mensual como en los costos de un proyecto. */
@@ -73,8 +77,6 @@ export interface TarjetaCredito {
   diaPago: number | null;
 }
 
-export type NewTarjetaCreditoInput = Omit<TarjetaCredito, 'id'>;
-
 /** Préstamo a cuotas fijas (ej. crédito de un banco/financiera), tal como aparece en su cronograma de pagos. */
 export interface Prestamo {
   id: string;
@@ -93,8 +95,6 @@ export interface Prestamo {
   /** T.C.E.A. informativa, en %. */
   tasaTCEA: number;
 }
-
-export type NewPrestamoInput = Omit<Prestamo, 'id'>;
 
 /** Datos de tu empresa/negocio, para completar el encabezado de cada proforma automáticamente. */
 export interface DatosEmpresa {
@@ -353,8 +353,6 @@ export interface PresupuestoProyecto {
   montoTotal: number;
   costos: ItemPresupuesto[];
 }
-
-export type NewPresupuestoProyectoInput = Omit<PresupuestoProyecto, 'id'>;
 
 export interface FinanceState {
   months: Record<string, MonthData>;

@@ -1,60 +1,52 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext';
-import type { Egreso } from '../../types';
+import type { Bolsillo, Egreso } from '../../types';
 import { formatIsoDate, ordenarPorFecha } from '../../lib/monthUtils';
-import { cuotasPorPagar, tarjetaIdDesdeValor, valorParaTarjeta } from '../../lib/calculations';
+import { cuotasPorPagar } from '../../lib/calculations';
+import { BOLSILLOS, NOMBRE_BOLSILLO, crearClasificador } from '../../lib/regla';
+import { PuntoBolsillo } from '../common/SelectorBolsillo';
 import { EgresoForm } from './EgresoForm';
 import { Pagination } from '../common/Pagination';
 
 const POR_PAGINA = 15;
-const SIN_ASIGNAR = 'SIN_ASIGNAR';
 
 function formatMonto(n: number): string {
   return n.toLocaleString('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 2 });
 }
 
-type Filtro = 'TODOS' | 'FIJO' | 'NO FIJO';
+type Filtro = 'TODOS' | Bolsillo;
 type FiltroEstado = 'TODOS' | 'PAGADO' | 'NO PAGADO';
 
-export function EgresosPage() {
-  const { selectedMonth, state, agregarEgreso, actualizarEgreso, eliminarEgreso, alternarPagado } = useFinance();
+export function EgresosPage({ bolsilloInicial }: { bolsilloInicial?: Bolsillo }) {
+  const { selectedMonth, state, agregarEgreso, actualizarEgreso, eliminarEgreso, alternarPagado, asignarBolsillo } =
+    useFinance();
   const [editando, setEditando] = useState<Egreso | null>(null);
   const [creando, setCreando] = useState(false);
-  const [filtro, setFiltro] = useState<Filtro>('TODOS');
+  const [filtro, setFiltro] = useState<Filtro>(bolsilloInicial ?? 'TODOS');
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>('TODOS');
-  const [fuentePago, setFuentePago] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [pagina, setPagina] = useState(1);
 
-  const ingresosDelMes = selectedMonth?.ingresos ?? [];
+  const clasificar = useMemo(() => crearClasificador(state.months), [state.months]);
   const egresos = selectedMonth?.egresos ?? [];
   const visibles = useMemo(() => {
-    let filtrados = filtro === 'TODOS' ? egresos : egresos.filter((e) => e.tipo === filtro);
+    let filtrados = filtro === 'TODOS' ? egresos : egresos.filter((e) => clasificar(e).bolsillo === filtro);
     if (filtroEstado !== 'TODOS') filtrados = filtrados.filter((e) => e.accion === filtroEstado);
-    if (fuentePago === SIN_ASIGNAR) {
-      filtrados = filtrados.filter((e) => !e.tarjetaId && !e.ingresoId);
-    } else if (fuentePago) {
-      const tarjetaId = tarjetaIdDesdeValor(fuentePago);
-      filtrados = tarjetaId
-        ? filtrados.filter((e) => e.tarjetaId === tarjetaId)
-        : filtrados.filter((e) => e.ingresoId === fuentePago);
-    }
     const termino = busqueda.trim().toLowerCase();
     if (termino) filtrados = filtrados.filter((e) => e.detalle.toLowerCase().includes(termino));
     return ordenarPorFecha(filtrados, (e) => e.fecha);
-  }, [egresos, filtro, filtroEstado, fuentePago, busqueda]);
+  }, [egresos, clasificar, filtro, filtroEstado, busqueda]);
   const total = visibles.reduce((s, e) => s + e.monto, 0);
-  const detalleIngresoPorId = new Map(ingresosDelMes.map((i) => [i.id, i.detalle]));
   const detallePrestamoPorId = new Map(state.prestamos.map((p) => [p.id, p.entidad]));
   const detalleTarjetaPorId = new Map(state.tarjetasCredito.map((t) => [t.id, t.nombre]));
   const totalPaginas = Math.max(Math.ceil(visibles.length / POR_PAGINA), 1);
   const paginaSegura = Math.min(pagina, totalPaginas);
   const paginados = visibles.slice((paginaSegura - 1) * POR_PAGINA, paginaSegura * POR_PAGINA);
-  const hayFiltrosActivos = filtro !== 'TODOS' || filtroEstado !== 'TODOS' || fuentePago !== '' || busqueda !== '';
+  const hayFiltrosActivos = filtro !== 'TODOS' || filtroEstado !== 'TODOS' || busqueda !== '';
 
   useEffect(() => {
     setPagina(1);
-  }, [busqueda, filtro, filtroEstado, fuentePago, selectedMonth?.key]);
+  }, [busqueda, filtro, filtroEstado, selectedMonth?.key]);
 
   return (
     <div className="space-y-4">
@@ -69,7 +61,7 @@ export function EgresosPage() {
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
           <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
-            {(['TODOS', 'FIJO', 'NO FIJO'] as const).map((f) => (
+            {(['TODOS', ...BOLSILLOS] as const).map((f) => (
               <button
                 key={f}
                 onClick={() => setFiltro(f)}
@@ -77,7 +69,7 @@ export function EgresosPage() {
                   filtro === f ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                {f}
+                {f === 'TODOS' ? 'Todos' : NOMBRE_BOLSILLO[f]}
               </button>
             ))}
           </div>
@@ -90,28 +82,10 @@ export function EgresosPage() {
                   filtroEstado === f ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                {f}
+                {f === 'TODOS' ? 'Todos' : f === 'PAGADO' ? 'Pagados' : 'Por pagar'}
               </button>
             ))}
           </div>
-          <select
-            value={fuentePago}
-            onChange={(e) => setFuentePago(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-          >
-            <option value="">Cómo se paga: todos</option>
-            <option value={SIN_ASIGNAR}>Sin asignar</option>
-            {state.tarjetasCredito.map((t) => (
-              <option key={t.id} value={valorParaTarjeta(t.id)}>
-                💳 {t.nombre}
-              </option>
-            ))}
-            {ingresosDelMes.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.detalle}
-              </option>
-            ))}
-          </select>
           <button
             onClick={() => setCreando(true)}
             className="px-4 py-2 text-sm font-medium rounded-lg bg-brand-600 text-white hover:bg-brand-700 whitespace-nowrap"
@@ -135,8 +109,8 @@ export function EgresosPage() {
                 <th className="text-left px-4 py-3 font-medium">Detalle</th>
                 <th className="text-right px-4 py-3 font-medium">Monto</th>
                 <th className="text-left px-4 py-3 font-medium">Fecha</th>
-                <th className="text-left px-4 py-3 font-medium">Tipo</th>
-                <th className="text-center px-4 py-3 font-medium">Cuotas</th>
+                <th className="text-left px-4 py-3 font-medium">Para</th>
+                <th className="text-center px-4 py-3 font-medium">Se repite</th>
                 <th className="text-center px-4 py-3 font-medium">Estado</th>
                 <th className="px-4 py-3" />
               </tr>
@@ -151,17 +125,10 @@ export function EgresosPage() {
                       {e.finalizado && (
                         <span className="ml-2 text-xs font-normal text-slate-400">(finalizado)</span>
                       )}
-                      {e.tarjetaId && detalleTarjetaPorId.has(e.tarjetaId) ? (
+                      {e.tarjetaId && detalleTarjetaPorId.has(e.tarjetaId) && (
                         <div className="text-xs font-normal text-slate-400">
                           💳 Se carga a: {detalleTarjetaPorId.get(e.tarjetaId)}
                         </div>
-                      ) : (
-                        e.ingresoId &&
-                        detalleIngresoPorId.has(e.ingresoId) && (
-                          <div className="text-xs font-normal text-slate-400">
-                            Se paga con: {detalleIngresoPorId.get(e.ingresoId)}
-                          </div>
-                        )
                       )}
                       {e.prestamoId && detallePrestamoPorId.has(e.prestamoId) && (
                         <div className="text-xs font-normal text-purple-500">
@@ -174,23 +141,33 @@ export function EgresosPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-500 whitespace-nowrap">{formatIsoDate(e.fecha)}</td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                          e.tipo === 'FIJO' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'
-                        }`}
-                      >
-                        {e.tipo}
+                      <span className="flex items-center gap-1.5">
+                        <PuntoBolsillo bolsillo={clasificar(e).bolsillo} />
+                        <select
+                          aria-label={`Para qué es ${e.detalle}`}
+                          value={clasificar(e).bolsillo}
+                          onChange={(ev) => asignarBolsillo(e.id, ev.target.value as Bolsillo)}
+                          className="bg-transparent text-sm text-slate-700 cursor-pointer rounded focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        >
+                          {BOLSILLOS.map((b) => (
+                            <option key={b} value={b}>
+                              {NOMBRE_BOLSILLO[b]}
+                            </option>
+                          ))}
+                        </select>
                       </span>
                     </td>
                     <td className="px-4 py-3 text-center text-slate-600 whitespace-nowrap">
-                      {e.cuotasTotales === 'siempre'
-                        ? 'siempre'
-                        : `${e.cuotaActual} / ${e.cuotasTotales} (faltan ${porPagar})`}
+                      {e.tipo === 'NO FIJO'
+                        ? 'No'
+                        : e.cuotasTotales === 'siempre'
+                          ? 'Todos los meses'
+                          : `Cuota ${e.cuotaActual} de ${e.cuotasTotales} (faltan ${porPagar})`}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <button
                         onClick={() => alternarPagado(e.id)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                        className={`px-3 py-1 rounded-full text-xs font-semibold transition whitespace-nowrap ${
                           e.accion === 'PAGADO'
                             ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
                             : 'bg-amber-100 text-amber-700 hover:bg-amber-200'

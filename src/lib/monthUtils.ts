@@ -23,13 +23,6 @@ export function monthLabel(key: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** Etiqueta corta en español, ej. "jul 2026", para ejes de gráficos. */
-export function monthLabelShort(key: string): string {
-  const [year, month] = key.split('-').map(Number);
-  const date = new Date(year, month - 1, 1);
-  return format(date, 'LLL yyyy', { locale: es });
-}
-
 export function nextMonthKey(key: string): string {
   const [year, month] = key.split('-').map(Number);
   const date = addMonths(new Date(year, month - 1, 1), 1);
@@ -68,22 +61,6 @@ export function formatIsoDate(iso: string | null): string {
 
 export function todayIso(): string {
   return format(new Date(), 'yyyy-MM-dd');
-}
-
-/**
- * Próxima fecha (hoy o futura) en que cae el día `dia` del mes (1-31), para
- * fechas recurrentes como el corte/pago de una tarjeta. Si el día no existe
- * en ese mes (ej. 31 en febrero), usa el último día del mes.
- */
-export function proximaFechaDelMes(dia: number, desdeIso: string = todayIso()): string {
-  const hoy = parseISO(desdeIso);
-  const diaEnMes = (base: Date): Date => {
-    const ultimoDia = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
-    return new Date(base.getFullYear(), base.getMonth(), Math.min(Math.max(dia, 1), ultimoDia));
-  };
-  let candidata = diaEnMes(hoy);
-  if (candidata < hoy) candidata = diaEnMes(addMonths(hoy, 1));
-  return format(candidata, 'yyyy-MM-dd');
 }
 
 /**

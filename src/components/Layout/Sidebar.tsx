@@ -2,19 +2,13 @@ import type { Page } from '../../App';
 import { useAuth } from '../../context/AuthContext';
 
 const TABS: Array<{ id: Page; label: string }> = [
-  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'dashboard', label: 'Inicio' },
   { id: 'ingresos', label: 'Ingresos' },
   { id: 'egresos', label: 'Egresos' },
-  { id: 'planificador', label: 'Planificador' },
-  { id: 'prestamos', label: 'Préstamos' },
-  { id: 'tarjetas', label: 'Tarjetas' },
   { id: 'proformas', label: 'Proformas' },
   { id: 'cotizaciones', label: 'Cotizaciones' },
   { id: 'solicitudes', label: 'Solicitudes de pago' },
   { id: 'clientes', label: 'Clientes' },
-  { id: 'presupuesto', label: 'Presupuesto' },
-  { id: 'graficos', label: 'Gráficos' },
-  { id: 'backup', label: 'Backup' },
 ];
 
 function Brand() {
@@ -44,12 +38,20 @@ function NavLinks({ page, onNavigate }: { page: Page; onNavigate: (page: Page) =
   );
 }
 
-function CuentaFooter() {
+function CuentaFooter({ page, onNavigate }: { page: Page; onNavigate: (page: Page) => void }) {
   const { usuario, cerrarSesion } = useAuth();
   if (!usuario) return null;
   return (
     <div className="border-t border-white/10 px-3 py-3">
       <div className="text-xs text-slate-400 truncate px-2 mb-1">{usuario.email}</div>
+      <button
+        onClick={() => onNavigate('backup')}
+        className={`w-full text-left px-2 py-1.5 rounded-lg text-sm hover:bg-white/10 hover:text-white ${
+          page === 'backup' ? 'text-white font-medium' : 'text-slate-300'
+        }`}
+      >
+        Ajustes y copia de seguridad
+      </button>
       <button
         onClick={() => void cerrarSesion()}
         className="w-full text-left px-2 py-1.5 rounded-lg text-sm text-slate-300 hover:bg-white/10 hover:text-white"
@@ -69,7 +71,7 @@ export function Sidebar({ page, onNavigate }: { page: Page; onNavigate: (page: P
           <Brand />
         </div>
         <NavLinks page={page} onNavigate={onNavigate} />
-        <CuentaFooter />
+        <CuentaFooter page={page} onNavigate={onNavigate} />
       </div>
     </aside>
   );
@@ -106,7 +108,13 @@ export function MobileSidebar({
             onClose();
           }}
         />
-        <CuentaFooter />
+        <CuentaFooter
+          page={page}
+          onNavigate={(p) => {
+            onNavigate(p);
+            onClose();
+          }}
+        />
       </div>
     </div>
   );

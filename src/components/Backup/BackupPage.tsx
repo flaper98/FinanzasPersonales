@@ -110,7 +110,7 @@ export function BackupPage() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <h2 className="text-lg font-semibold text-slate-800">Backup e importación</h2>
+      <h2 className="text-lg font-semibold text-slate-800">Ajustes y copia de seguridad</h2>
 
       {mensaje && (
         <div

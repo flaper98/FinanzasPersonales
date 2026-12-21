@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type {
   Accion,
+  Bolsillo,
   Cliente,
   DatosEmpresa,
   Egreso,
@@ -9,17 +10,12 @@ import type {
   MonthData,
   NewEgresoInput,
   NewIngresoInput,
-  NewPrestamoInput,
-  NewPresupuestoProyectoInput,
   NewProformaInput,
   NewPaqueteCotizacionInput,
   NewClienteInput,
   NewSolicitudPagoInput,
   PlantillaDocumento,
-  NewTarjetaCreditoInput,
   Prestamo,
-  PresupuestoMensual,
-  PresupuestoProyecto,
   Proforma,
   TarjetaCredito,
 } from '../types';
@@ -34,10 +30,9 @@ import {
   arrastrarIngresosFijos,
   dashboardTotals,
   aplicarPagoAPrestamo,
-  tarjetaIdDesdeValor,
   totalProforma,
 } from '../lib/calculations';
-import { currentMonthKey, monthKeyOfIso, nextMonthKey, sortedMonthKeys, todayIso } from '../lib/monthUtils';
+import { currentMonthKey, monthKeyOfIso, nextMonthKey, sortedMonthKeys } from '../lib/monthUtils';
 import { normalizarDetalle } from '../lib/text';
 import { CARTA_VACIA, COLOR_ACENTO_DEFAULT, OPCIONES_PROFORMA_DEFAULT, asignarModelosPropios } from '../lib/proformaDiseno';
 import { textoPlanoAHtml } from '../lib/html';
@@ -67,13 +62,9 @@ interface FinanceContextValue {
   eliminarEgreso: (id: string) => void;
   alternarPagado: (id: string) => void;
   alternarCobrado: (id: string) => void;
+  /** Dice a qué bolsillo (70/20/10) va un egreso del mes seleccionado. */
+  asignarBolsillo: (egresoId: string, bolsillo: Bolsillo) => void;
   actualizarSaldoInicial: (monto: number) => void;
-  agregarTarjeta: (input: NewTarjetaCreditoInput) => void;
-  actualizarTarjeta: (id: string, input: NewTarjetaCreditoInput) => void;
-  eliminarTarjeta: (id: string) => void;
-  agregarPrestamo: (input: NewPrestamoInput) => void;
-  actualizarPrestamo: (id: string, input: NewPrestamoInput) => void;
-  eliminarPrestamo: (id: string) => void;
   agregarProforma: (input: NewProformaInput) => void;
   actualizarProforma: (id: string, input: NewProformaInput) => void;
   eliminarProforma: (id: string) => void;
@@ -94,13 +85,6 @@ interface FinanceContextValue {
   eliminarSolicitudPago: (id: string) => void;
   alternarSolicitudPagada: (id: string) => void;
   agregarIngresoDesdeProforma: (proforma: Proforma) => void;
-  agregarPresupuestoProyecto: (input: NewPresupuestoProyectoInput) => void;
-  actualizarPresupuestoProyecto: (id: string, input: NewPresupuestoProyectoInput) => void;
-  eliminarPresupuestoProyecto: (id: string) => void;
-  actualizarPresupuestoMensual: (presupuesto: PresupuestoMensual) => void;
-  agregarIngresoDesdeProyecto: (proyecto: PresupuestoProyecto) => void;
-  agregarEgresosDesdeProyecto: (proyecto: PresupuestoProyecto) => void;
-  asignarFuentePago: (egresoId: string, ingresoId: string | null) => void;
   reemplazarEstado: (nuevo: FinanceState) => void;
   importarFilas: (ingresos: NewIngresoInput[], egresos: NewEgresoInput[]) => void;
   vaciarMes: () => void;
@@ -258,6 +242,12 @@ function ajustarPrestamosPorAccion(prestamos: Prestamo[], egresoAnterior: Egreso
   );
 }
 
+/** El mes en curso si ya está creado (así "lo que puedes gastar hoy" es de hoy); si no, el último que haya. */
+function mesParaEmpezar(keys: string[]): string {
+  const actual = currentMonthKey();
+  return keys.length === 0 || keys.includes(actual) ? actual : keys[keys.length - 1];
+}
+
 function ensureMonth(state: FinanceState, key: string): FinanceState {
   if (state.months[key]) return state;
   return {
@@ -298,7 +288,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const normalizado = normalizarDetallesEstado(data);
         setState(normalizado);
         const keys = sortedMonthKeys(Object.keys(normalizado.months));
-        setSelectedMonthKey(keys.length > 0 ? keys[keys.length - 1] : currentMonthKey());
+        setSelectedMonthKey(mesParaEmpezar(keys));
 
         // Si la cuenta está vacía y hay datos de una sesión anterior sin cuenta (localStorage), ofrece importarlos.
         if (keys.length === 0) {
@@ -515,38 +505,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }
 
+  function asignarBolsillo(egresoId: string, bolsillo: Bolsillo) {
+    updateMonth(selectedMonthKey, (month) => ({
+      ...month,
+      egresos: month.egresos.map((e) => (e.id === egresoId ? { ...e, bolsillo } : e)),
+    }));
+  }
+
   function actualizarSaldoInicial(monto: number) {
     updateMonth(selectedMonthKey, (month) => ({ ...month, saldoInicial: monto }));
-  }
-
-  function agregarTarjeta(input: NewTarjetaCreditoInput) {
-    setState((prev) => ({ ...prev, tarjetasCredito: [...prev.tarjetasCredito, { ...input, id: newId() }] }));
-  }
-
-  function actualizarTarjeta(id: string, input: NewTarjetaCreditoInput) {
-    setState((prev) => ({
-      ...prev,
-      tarjetasCredito: prev.tarjetasCredito.map((t) => (t.id === id ? { ...t, ...input } : t)),
-    }));
-  }
-
-  function eliminarTarjeta(id: string) {
-    setState((prev) => ({ ...prev, tarjetasCredito: prev.tarjetasCredito.filter((t) => t.id !== id) }));
-  }
-
-  function agregarPrestamo(input: NewPrestamoInput) {
-    setState((prev) => ({ ...prev, prestamos: [...prev.prestamos, { ...input, id: newId() }] }));
-  }
-
-  function actualizarPrestamo(id: string, input: NewPrestamoInput) {
-    setState((prev) => ({
-      ...prev,
-      prestamos: prev.prestamos.map((p) => (p.id === id ? { ...p, ...input } : p)),
-    }));
-  }
-
-  function eliminarPrestamo(id: string) {
-    setState((prev) => ({ ...prev, prestamos: prev.prestamos.filter((p) => p.id !== id) }));
   }
 
   // Guardar un documento registra a su cliente: uno nuevo actualiza sus datos (son los vigentes);
@@ -698,79 +665,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setSelectedMonthKey(monthKey);
   }
 
-  function agregarPresupuestoProyecto(input: NewPresupuestoProyectoInput) {
-    setState((prev) => ({ ...prev, presupuestosProyecto: [...prev.presupuestosProyecto, { ...input, id: newId() }] }));
-  }
-
-  function actualizarPresupuestoProyecto(id: string, input: NewPresupuestoProyectoInput) {
-    setState((prev) => ({
-      ...prev,
-      presupuestosProyecto: prev.presupuestosProyecto.map((p) => (p.id === id ? { ...p, ...input } : p)),
-    }));
-  }
-
-  function eliminarPresupuestoProyecto(id: string) {
-    setState((prev) => ({
-      ...prev,
-      presupuestosProyecto: prev.presupuestosProyecto.filter((p) => p.id !== id),
-    }));
-  }
-
-  function actualizarPresupuestoMensual(presupuesto: PresupuestoMensual) {
-    updateMonth(selectedMonthKey, (month) => ({ ...month, presupuesto }));
-  }
-
-  /** Crea un Ingreso por el monto total a cobrar del proyecto, en el mes seleccionado. Queda NO COBRADO. */
-  function agregarIngresoDesdeProyecto(proyecto: PresupuestoProyecto) {
-    updateMonth(selectedMonthKey, (month) => ({
-      ...month,
-      ingresos: [
-        ...month.ingresos,
-        {
-          id: newId(),
-          detalle: normalizarDetalle(proyecto.nombre),
-          monto: proyecto.montoTotal,
-          fecha: todayIso(),
-          fijo: false,
-          estado: 'NO COBRADO',
-        },
-      ],
-    }));
-  }
-
-  /** Crea un Egreso por cada costo del proyecto (con monto > 0), en el mes seleccionado. Quedan NO PAGADO. */
-  function agregarEgresosDesdeProyecto(proyecto: PresupuestoProyecto) {
-    const nuevos: Egreso[] = proyecto.costos
-      .filter((c) => c.monto > 0)
-      .map((c) => ({
-        id: newId(),
-        detalle: normalizarDetalle(`${proyecto.nombre}: ${c.nombre}`),
-        monto: c.monto,
-        fecha: todayIso(),
-        tipo: 'NO FIJO',
-        cuotasTotales: 1,
-        cuotaActual: 0,
-        accion: 'NO PAGADO',
-        finalizado: false,
-        ingresoId: null,
-        tarjetaId: null,
-        prestamoId: null,
-      }));
-    if (nuevos.length === 0) return;
-    updateMonth(selectedMonthKey, (month) => ({ ...month, egresos: [...month.egresos, ...nuevos] }));
-  }
-
-  /** `valor` es el id de un Ingreso, `valorParaTarjeta(id)` para marcarlo a cargar a esa tarjeta, o null para quitar la asignación. */
-  function asignarFuentePago(egresoId: string, valor: string | null) {
-    const tarjetaId = valor ? tarjetaIdDesdeValor(valor) : null;
-    updateMonth(selectedMonthKey, (month) => ({
-      ...month,
-      egresos: month.egresos.map((e) =>
-        e.id === egresoId ? { ...e, ingresoId: tarjetaId ? null : valor, tarjetaId } : e,
-      ),
-    }));
-  }
-
   function vaciarMes() {
     updateMonth(selectedMonthKey, (month) => ({ ...month, ingresos: [], egresos: [] }));
   }
@@ -835,13 +729,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     eliminarEgreso,
     alternarPagado,
     alternarCobrado,
+    asignarBolsillo,
     actualizarSaldoInicial,
-    agregarTarjeta,
-    actualizarTarjeta,
-    eliminarTarjeta,
-    agregarPrestamo,
-    actualizarPrestamo,
-    eliminarPrestamo,
     agregarProforma,
     actualizarProforma,
     eliminarProforma,
@@ -861,13 +750,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     eliminarSolicitudPago,
     alternarSolicitudPagada,
     agregarIngresoDesdeProforma,
-    agregarPresupuestoProyecto,
-    actualizarPresupuestoProyecto,
-    eliminarPresupuestoProyecto,
-    actualizarPresupuestoMensual,
-    agregarIngresoDesdeProyecto,
-    agregarEgresosDesdeProyecto,
-    asignarFuentePago,
     reemplazarEstado,
     importarFilas,
     vaciarMes,
