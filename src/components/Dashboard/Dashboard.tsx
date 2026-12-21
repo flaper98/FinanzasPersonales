@@ -6,6 +6,13 @@ import { dashboardTotals } from '../../lib/calculations';
 import { currentMonthKey, monthLabel, nextMonthKey, todayIso } from '../../lib/monthUtils';
 import type { AccionPaso, Paso } from '../../lib/regla';
 import { crearClasificador, ideasDeGasto, pasosDelMes, planDelMes, soles } from '../../lib/regla';
+import type { Deuda } from '../../lib/deudas';
+import { deudasActuales } from '../../lib/deudas';
+import type { FilaSobrante } from '../../lib/sobrante';
+import { nombreAbono, planSobrante } from '../../lib/sobrante';
+import { DeudaForm } from './DeudaForm';
+import { Deudas } from './Deudas';
+import { Sobrante } from './Sobrante';
 import { PuedesGastar } from './PuedesGastar';
 import { BolsillosDelMes } from './BolsillosDelMes';
 import { EnQueGastar } from './EnQueGastar';
@@ -102,11 +109,16 @@ export function Dashboard({ onNavegar }: { onNavegar: Navegar }) {
     selectedMonthKey,
     crearMesSiguiente,
     agregarEgreso,
+    eliminarEgreso,
+    guardarPrestamo,
+    actualizarSaldoTarjeta,
+    registrarAbono,
     alternarPagado,
     alternarCobrado,
     asignarBolsillo,
   } = useFinance();
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [editandoDeuda, setEditandoDeuda] = useState<Deuda | 'nueva' | null>(null);
 
   const mes = useMemo(
     () =>
@@ -125,10 +137,41 @@ export function Dashboard({ onNavegar }: { onNavegar: Navegar }) {
   const ideas = useMemo(() => ideasDeGasto(state.months, plan, clasificar), [state.months, plan, clasificar]);
   const dudosos = useMemo(() => mes.egresos.filter((e) => !clasificar(e).seguro), [mes, clasificar]);
   const totales = dashboardTotals(mes);
+  const deudas = useMemo(
+    () => deudasActuales(mes, state.prestamos, state.tarjetasCredito),
+    [mes, state.prestamos, state.tarjetasCredito],
+  );
+  const sobrante = useMemo(
+    () => planSobrante(state.months, mes, plan, deudas, clasificar),
+    [state.months, mes, plan, deudas, clasificar],
+  );
 
   const ultimoMes = monthKeys[monthKeys.length - 1];
   const faltaAbrirMes = Boolean(ultimoMes) && ultimoMes < currentMonthKey();
   const hayIngresos = plan.ingresos > 0;
+
+  function anotarInversion(monto: number) {
+    const id = agregarEgreso(gastoDeHoy('Inversión del mes', Math.round(monto * 100) / 100, 'inversion'));
+    setAviso({
+      texto: `Listo, anoté ${soles(monto)} para ahorrar o invertir en tus egresos.`,
+      deshacer: () => eliminarEgreso(id),
+    });
+  }
+
+  function alUsarSobrante(fila: FilaSobrante) {
+    if (fila.tipo === 'ahorro') anotarInversion(fila.monto);
+    if (fila.tipo === 'deuda' && fila.deuda) {
+      const { deuda, monto } = fila;
+      const deshacer = registrarAbono(gastoDeHoy(nombreAbono(deuda), monto, 'fijo'), {
+        prestamoId: deuda.prestamo?.id,
+        tarjetaId: deuda.tarjeta?.id,
+      });
+      setAviso({
+        texto: `Listo, anoté tu abono de ${soles(monto)} a ${deuda.nombre}. Cuando te den el nuevo saldo, actualízalo.`,
+        deshacer,
+      });
+    }
+  }
 
   function alAccionar(paso: Paso, accion: AccionPaso) {
     switch (accion.tipo) {
@@ -141,8 +184,7 @@ export function Dashboard({ onNavegar }: { onNavegar: Navegar }) {
         setAviso({ texto: `Listo, pagado: ${paso.titulo.replace(/^Paga /, '')}.`, deshacer: () => alternarPagado(accion.id) });
         break;
       case 'invertir':
-        agregarEgreso(gastoDeHoy('Inversión del mes', Math.round(accion.monto * 100) / 100, 'inversion'));
-        setAviso({ texto: `Listo, anoté ${soles(accion.monto)} para invertir en tus egresos.` });
+        anotarInversion(accion.monto);
         break;
       case 'ver':
         onNavegar('egresos', accion.bolsillo);
@@ -201,6 +243,19 @@ export function Dashboard({ onNavegar }: { onNavegar: Navegar }) {
 
       {hayIngresos && <BolsillosDelMes plan={plan} onVer={(b) => onNavegar('egresos', b)} />}
 
+      {hayIngresos && plan.momento === 'actual' && (
+        <div className={`grid gap-4 items-start ${sobrante ? 'lg:grid-cols-2' : ''}`}>
+          {sobrante && <Sobrante plan={plan} sobrante={sobrante} onHecho={alUsarSobrante} />}
+          <Deudas
+            deudas={deudas}
+            ingresos={plan.ingresos}
+            abonoSugerido={sobrante?.filas.find((f) => f.tipo === 'deuda' && !f.hecho)?.monto ?? 0}
+            onEditar={setEditandoDeuda}
+            onAgregar={() => setEditandoDeuda('nueva')}
+          />
+        </div>
+      )}
+
       <div className={`grid gap-4 items-start ${hayIngresos && plan.momento === 'actual' ? 'lg:grid-cols-2' : ''}`}>
         {hayIngresos && plan.momento === 'actual' && (
           <EnQueGastar
@@ -208,8 +263,11 @@ export function Dashboard({ onNavegar }: { onNavegar: Navegar }) {
             ideas={ideas}
             clasificar={clasificar}
             onRegistrar={({ detalle, monto, bolsillo }) => {
-              agregarEgreso(gastoDeHoy(detalle, monto, bolsillo));
-              setAviso({ texto: `Listo, anoté ${detalle} por ${soles(monto)} en tus egresos.` });
+              const id = agregarEgreso(gastoDeHoy(detalle, monto, bolsillo));
+              setAviso({
+                texto: `Listo, anoté ${detalle} por ${soles(monto)} en tus egresos.`,
+                deshacer: () => eliminarEgreso(id),
+              });
             }}
           />
         )}
@@ -232,6 +290,15 @@ export function Dashboard({ onNavegar }: { onNavegar: Navegar }) {
             </div>
           ))}
         </dl>
+      )}
+
+      {editandoDeuda && (
+        <DeudaForm
+          deuda={editandoDeuda === 'nueva' ? undefined : editandoDeuda}
+          onGuardarPrestamo={guardarPrestamo}
+          onGuardarTarjeta={actualizarSaldoTarjeta}
+          onClose={() => setEditandoDeuda(null)}
+        />
       )}
     </div>
   );

@@ -29,7 +29,7 @@ export function soles(n: number): string {
 // ---------- Clasificación automática ----------
 
 /** Minúsculas y sin tildes, para comparar nombres de gastos. */
-function clave(texto: string): string {
+export function clave(texto: string): string {
   return texto
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -120,6 +120,12 @@ export function crearClasificador(months: Record<string, MonthData>): Clasificad
     if (previo) return { bolsillo: previo, seguro: true };
     return clasificarPorTexto(egreso.detalle, egreso.tipo, Boolean(egreso.prestamoId));
   };
+}
+
+/** true si el nombre habla de un préstamo, un banco o una tarjeta. */
+export function pareceDeuda(detalle: string): boolean {
+  const texto = clave(detalle);
+  return PRESTAMO.test(texto) || BANCO.test(texto);
 }
 
 export type Repeticion = 'no' | 'siempre' | 'cuotas';

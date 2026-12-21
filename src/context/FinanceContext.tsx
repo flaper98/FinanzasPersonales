@@ -35,6 +35,7 @@ import {
 import { currentMonthKey, monthKeyOfIso, nextMonthKey, sortedMonthKeys } from '../lib/monthUtils';
 import { normalizarDetalle } from '../lib/text';
 import { CARTA_VACIA, COLOR_ACENTO_DEFAULT, OPCIONES_PROFORMA_DEFAULT, asignarModelosPropios } from '../lib/proformaDiseno';
+import { prestamoTrasAbono } from '../lib/deudas';
 import { textoPlanoAHtml } from '../lib/html';
 import { plantillasIniciales } from '../lib/documentos';
 import { clientesDesdeHistorial, registrarCliente } from '../lib/clientes';
@@ -57,7 +58,8 @@ interface FinanceContextValue {
   agregarIngreso: (input: NewIngresoInput) => void;
   actualizarIngreso: (id: string, input: NewIngresoInput) => void;
   eliminarIngreso: (id: string) => void;
-  agregarEgreso: (input: NewEgresoInput) => void;
+  /** Devuelve el id del egreso nuevo. */
+  agregarEgreso: (input: NewEgresoInput) => string;
   actualizarEgreso: (id: string, input: NewEgresoInput) => void;
   eliminarEgreso: (id: string) => void;
   alternarPagado: (id: string) => void;
@@ -65,6 +67,11 @@ interface FinanceContextValue {
   /** Dice a qué bolsillo (70/20/10) va un egreso del mes seleccionado. */
   asignarBolsillo: (egresoId: string, bolsillo: Bolsillo) => void;
   actualizarSaldoInicial: (monto: number) => void;
+  /** Crea o actualiza un préstamo. Con `egresoId`, ese egreso del mes queda como su cuota. */
+  guardarPrestamo: (prestamo: Omit<Prestamo, 'id'> & { id?: string }, egresoId?: string) => void;
+  actualizarSaldoTarjeta: (id: string, saldoActual: number, saldoActualUSD: number) => void;
+  /** Anota un abono a una deuda como egreso pagado y baja su saldo. Devuelve cómo deshacerlo. */
+  registrarAbono: (egreso: NewEgresoInput, deuda: { prestamoId?: string; tarjetaId?: string }) => () => void;
   agregarProforma: (input: NewProformaInput) => void;
   actualizarProforma: (id: string, input: NewProformaInput) => void;
   eliminarProforma: (id: string) => void;
@@ -428,7 +435,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }
 
-  function agregarEgreso(input: NewEgresoInput) {
+  function agregarEgreso(input: NewEgresoInput): string {
+    const id = newId();
     updateMonth(selectedMonthKey, (month) => ({
       ...month,
       egresos: [
@@ -436,11 +444,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         {
           ...input,
           detalle: normalizarDetalle(input.detalle),
-          id: newId(),
+          id,
           finalizado: esFinalizado(input.cuotasTotales, input.cuotaActual),
         },
       ],
     }));
+    return id;
   }
 
   function actualizarEgreso(id: string, input: NewEgresoInput) {
@@ -514,6 +523,49 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   function actualizarSaldoInicial(monto: number) {
     updateMonth(selectedMonthKey, (month) => ({ ...month, saldoInicial: monto }));
+  }
+
+  function guardarPrestamo({ id, ...datos }: Omit<Prestamo, 'id'> & { id?: string }, egresoId?: string) {
+    const prestamo: Prestamo = { ...datos, id: id ?? newId() };
+    setState((prev) => ({
+      ...prev,
+      prestamos: id ? prev.prestamos.map((p) => (p.id === id ? prestamo : p)) : [...prev.prestamos, prestamo],
+    }));
+    if (egresoId) {
+      updateMonth(selectedMonthKey, (month) => ({
+        ...month,
+        egresos: month.egresos.map((e) => (e.id === egresoId ? { ...e, prestamoId: prestamo.id } : e)),
+      }));
+    }
+  }
+
+  function actualizarSaldoTarjeta(id: string, saldoActual: number, saldoActualUSD: number) {
+    setState((prev) => ({
+      ...prev,
+      tarjetasCredito: prev.tarjetasCredito.map((t) => (t.id === id ? { ...t, saldoActual, saldoActualUSD } : t)),
+    }));
+  }
+
+  function registrarAbono(egreso: NewEgresoInput, { prestamoId, tarjetaId }: { prestamoId?: string; tarjetaId?: string }) {
+    const { prestamos, tarjetasCredito } = state;
+    const egresoId = agregarEgreso(egreso);
+    setState((prev) => ({
+      ...prev,
+      prestamos: prev.prestamos.map((p) => (p.id === prestamoId ? prestamoTrasAbono(p, egreso.monto) : p)),
+      tarjetasCredito: prev.tarjetasCredito.map((t) =>
+        t.id === tarjetaId ? { ...t, saldoActual: Math.max(t.saldoActual - egreso.monto, 0) } : t,
+      ),
+    }));
+    return () => {
+      eliminarEgreso(egresoId);
+      setState((prev) => ({
+        ...prev,
+        prestamos: prev.prestamos.map((p) => (p.id === prestamoId ? (prestamos.find((x) => x.id === p.id) ?? p) : p)),
+        tarjetasCredito: prev.tarjetasCredito.map((t) =>
+          t.id === tarjetaId ? (tarjetasCredito.find((x) => x.id === t.id) ?? t) : t,
+        ),
+      }));
+    };
   }
 
   // Guardar un documento registra a su cliente: uno nuevo actualiza sus datos (son los vigentes);
@@ -731,6 +783,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     alternarCobrado,
     asignarBolsillo,
     actualizarSaldoInicial,
+    guardarPrestamo,
+    actualizarSaldoTarjeta,
+    registrarAbono,
     agregarProforma,
     actualizarProforma,
     eliminarProforma,
